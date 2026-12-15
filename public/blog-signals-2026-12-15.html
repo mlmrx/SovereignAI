@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Signals: what shipped in local AI, week of December 15, 2026</title>
+<meta name="description" content="Everything the watchtower found in local-AI primary sources for the week of 2026-12-15: 5 in engines, 5 in models and 6 in hardware and platform. Every entry links the announcement it came from; nothing here is summarized or rewritten." />
+<link rel="canonical" href="https://mysovereign.ai/blog/signals-2026-12-15" />
+<link rel="alternate" type="application/atom+xml" title="The SovereignAI blog" href="/feed.xml" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path fill='%23d97757' d='M50 4 90 27v46L50 96 10 73V27z'/><path fill='%231f1e1d' d='M34 29h34v10H45v7h18v10H45v7h23v10H34z'/></svg>" />
+<meta property="og:type" content="article" />
+<meta property="og:title" content="Signals: what shipped in local AI, week of December 15, 2026" />
+<meta property="og:description" content="16 releases and announcements from local-AI primary sources, week of 2026-12-15. Each one links its own announcement." />
+<meta property="og:url" content="https://mysovereign.ai/blog/signals-2026-12-15" />
+<meta property="og:site_name" content="SovereignAI" />
+<meta property="article:published_time" content="2026-12-15" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Signals, week of December 15, 2026" />
+<meta name="twitter:description" content="What actually shipped in local AI this week, from primary sources only." />
+<link rel="stylesheet" href="/doc.css" />
+<link rel="stylesheet" href="/shell.css" />
+<script src="/shell.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Signals: what shipped in local AI, week of December 15, 2026",
+  "description": "Everything the watchtower found in local-AI primary sources for the week of 2026-12-15: 5 in engines, 5 in models and 6 in hardware and platform. Every entry links the announcement it came from; nothing here is summarized or rewritten.",
+  "datePublished": "2026-12-15",
+  "dateModified": "2026-12-15",
+  "inLanguage": "en",
+  "mainEntityOfPage": "https://mysovereign.ai/blog/signals-2026-12-15",
+  "isPartOf": { "@type": "Blog", "name": "The SovereignAI blog", "url": "https://mysovereign.ai/blog" },
+  "author": { "@type": "Organization", "name": "Unify Dynamics", "url": "https://mysovereign.ai" },
+  "publisher": { "@type": "Organization", "name": "Unify Dynamics", "url": "https://mysovereign.ai" },
+  "keywords": "local AI, open weights, Ollama, FreeToken, Hugging Face, model releases, local-first AI"
+}
+</script>
+<style>
+  .byline { font-size: 0.82rem; color: var(--dim); margin: -6px 0 22px; letter-spacing: 0.02em; }
+  .machine { border-left: 3px solid var(--terra); padding: 4px 0 4px 16px; margin: 0 0 30px; font-size: 0.9rem; color: var(--dim); }
+  .machine strong { color: var(--ink); }
+  .sig-group { margin: 0 0 34px; }
+  .sig-group h2 { margin: 0 0 4px; font-size: 1.3rem; }
+  .sig-blurb { margin: 0 0 14px; color: var(--dim); font-size: 0.88rem; }
+  .signals { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+  .signals li { border: 1px solid var(--rule); border-radius: 6px; padding: 13px 16px; background: var(--sheet); }
+  .sig-head { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; line-height: 1.45; }
+  .sig-head .who { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.68rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--terra); }
+  .sig-head a { color: inherit; font-weight: 600; text-decoration: none; }
+  .sig-head a:hover { text-decoration: underline; }
+  .sig-head .when { color: var(--dim); font-size: 0.72rem; font-variant-numeric: tabular-nums; margin-left: auto; }
+  .sig-note { margin: 6px 0 0; color: var(--dim); font-size: 0.85rem; line-height: 1.5; }
+  .series { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--rule); margin-top: 36px; padding-top: 16px; font-size: 0.88rem; }
+  .series a { color: var(--terra); text-decoration: none; }
+  .sources { font-size: 0.82rem; color: var(--dim); }
+  .sources li { margin-bottom: 4px; }
+  @media (max-width: 640px) { .sig-head .when { margin-left: 0; } }
+</style>
+</head>
+<body>
+
+<header class="shell-bar">
+  <div class="shell-in">
+    <a class="shell-brand" href="/">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#d97757" d="M50 4 90 27v46L50 96 10 73V27z"/><path fill="#1b1a18" d="M34 29h34v10H45v7h18v10H45v7h23v10H34z"/></svg>
+      SovereignAI
+    </a>
+    <nav class="shell-links">
+      <a href="/">Home</a>
+      <a href="/watch">Why</a>
+      <a href="/playground">What</a>
+      <a href="/command-center">How</a>
+      <a href="/sovereignty">Ledger</a>
+      <a href="/blog">Blog</a>
+      <span class="shell-theme" data-theme-mount></span>
+      <a class="shell-cta" href="/#install">Run it</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <article class="wrap">
+    <p class="eyebrow"><a href="/blog" style="color:inherit;text-decoration:none">Blog</a> · Signals · December 15, 2026</p>
+    <h1 class="serif">Signals: what shipped in local AI, week of December 15, 2026</h1>
+    <p class="lede">16 things shipped in local AI this week that we thought were worth knowing about. Every line below is a project's own announcement of its own work, linked back to where it was published.</p>
+    <p class="byline">Assembled automatically from primary sources · no editor read this before it went up</p>
+
+    <p class="machine"><strong>What this page is.</strong> A machine collected these from release feeds and model registries and formatted them. It did not summarize, rank by opinion, or add commentary — the words in each entry are the publisher's own words, and the date is theirs too. That is the whole reason it is allowed to publish itself: there is nothing here for a machine to get wrong except the copying, and the link beside every line is how you check it. Inclusion is not endorsement, and nothing here has been tested by us. The pages where we <em>do</em> make claims about our own product are written by people and reviewed, and our own limits stay recorded in the <a href="/sovereignty">Sovereignty Ledger</a>.</p>
+
+    <section class="sig-group">
+      <h2 class="serif">Engines</h2>
+      <p class="sig-blurb">The local runtimes SovereignAI talks to, and the ones it could.</p>
+      <ul class="signals">
+        <li>
+          <p class="sig-head"><span class="who">llama.cpp</span><a href="https://github.com/ggml-org/llama.cpp/releases/tag/b13305" rel="noopener nofollow">b13305: vulkan: support the internal op ggml_internal_top_k_rows (#34421)</a><span class="when">2026-12-14</span></p>
+<p class="sig-note">vulkan: support the internal op ggml_internal_top_k_rows This lets qwen4exp QSA use flash attention over K/V row lists on Vulkan instead of the n_kv-wide top-k mask. The ungrouped path (one row per…</p>
+        </li>
+        <li>
+          <p class="sig-head"><span class="who">Ollama</span><a href="https://github.com/ollama/ollama/releases/tag/v0.40.23-rc0" rel="noopener nofollow">v0.40.23</a><span class="when">2026-12-14</span></p>
+<p class="sig-note">What&#39;s Changed docs: add 5 additional errors and improve context by @anra8571 in #20368 mlxrunner: stage Qwen4 and 3.8 flash next PLE rows from host files off the MLX thread by @dhiltgen in #20343…</p>
+        </li>
+        <li>
+          <p class="sig-head"><span class="who">FreeToken</span><a href="https://github.com/FlashML-org/FreeToken/releases/tag/v0.2.5" rel="noopener nofollow">v0.2.5</a><span class="when">2026-12-12</span></p>
+<p class="sig-note">Highlights Faster Qwen4-35B-A3B. DFlash 2 speculative decoding, and fewer, fused kernels for QSA and the hyper-connections. Serve FlashML/Qwen4-35B-A3B-NVFP4 , with NVFP4 routed experts and ModelOpt…</p>
+        </li>
+        <li>
+          <p class="sig-head"><span class="who">Ollama</span><a href="https://github.com/ollama/ollama/releases/tag/v0.40.22" rel="noopener nofollow">v0.40.22</a><span class="when">2026-12-11</span></p>
+<p class="sig-note">Conversation paging Ollama&#39;s MLX runtime now pages inactive conversations to disk and restores them when you come back. Returning to a long chat after the model was unloaded, another model was used,…</p>
+        </li>
+        <li>
+          <p class="sig-head"><span class="who">vLLM</span><a href="https://github.com/vllm-project/vllm/releases/tag/v0.35.0" rel="noopener nofollow">v0.35.0</a><span class="when">2026-12-08</span></p>
+<p class="sig-note">v0.35.0 Highlights This release features 1709 commits from 571 contributors (193 new)! New models : Kimi K3.1 Pro is now fully servable across NVIDIA Blackwell and AMD MI355X with specialized decode,…</p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="sig-group">
+      <h2 class="serif">Models</h2>
+      <p class="sig-blurb">Open weights published in the open, newest first.</p>
+      <ul class="signals">
+        <li>
+          <p class="sig-head"><span class="who">NVIDIA models</span><a href="https://huggingface.co/nvidia/scenefields" rel="noopener nofollow">nvidia/scenefields</a><span class="when">2026-12-12</span></p>
+        </li>
+        <li>
+          <p class="sig-head"><span class="who">NVIDIA models</span><a href="https://huggingface.co/nvidia/EgoHand-v2-EA" rel="noopener nofollow">nvidia/EgoHand-v2-EA</a><span class="when">2026-12-11</span></p>
+<p class="sig-note">2 likes</p>
+        </li>
+        <li>
+          <p class="sig-head"><span class="who">Trending GGUF</span><a href="https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF" rel="noopener nofollow">ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF</a><span class="when">2026-12-11</span></p>
+<p class="sig-note">194,686 downloads · 228 likes · gguf · moe</p>
+        </li>
+        <li>
+          <p class="sig-head"><span class="who">Trending GGUF</span><a href="https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF" rel="noopener nofollow">Nanbeige/Nanbeige4.3-3B-GGUF</a><span class="when">2026-12-08</span></p>
+<p class="sig-note">133,026 downloads · 327 likes · gguf · text-generation</p>
+        </li>
+        <li>
+          <p class="sig-head"><span class="who">Google open weights</span><a href="https://huggingface.co/google/magenta-realtime-3" rel="noopener nofollow">google/magenta-realtime-3</a><span class="when">2026-12-07</span></p>
+<p class="sig-note">17,995 downloads · 521 likes</p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="sig-group">
+      <h2 class="serif">Hardware and platform</h2>
+      <p class="sig-blurb">The silicon and the runtime everything above depends on.</p>
+      <ul class="signals">
+        <li>
+          <p class="sig-head"><span class="who">Hugging Face blog</span><a href="https://huggingface.co/blog/ibm-research/programmatic-inference" rel="noopener nofollow">Programmatic Inference: Compiling Requests into Self-Verifying Programs</a><span class="when">2026-12-14</span></p>
+        </li>
+        <li>
+          <p class="sig-head"><span class="who">NVIDIA blog</span><a href="https://blogs.nvidia.com/blog/investing-when-models-keep-getting-better/" rel="noopener nofollow">What Should Companies Invest in When AI Models Keep Getting Better?</a><span class="when">2026-12-14</span></p>
+<p class="sig-note">Editor’s note: This post is part of the Nemotron Labs blog series, which explores how the latest open models, datasets and training techniques help businesses build specialized AI systems and…</p>
+        </li>
+        <li>
+          <p class="sig-head"><span class="who">Hugging Face blog</span><a href="https://huggingface.co/blog/color-speech" rel="noopener nofollow">Accelerating Color’s beta development with open models</a><span class="when">2026-12-10</span></p>
+        </li>
+        <li>
+          <p class="sig-head"><span class="who">Node.js releases</span><a href="https://github.com/nodejs/node/releases/tag/v22.24.0" rel="noopener nofollow">2026-12-09, Version 22.24.0 &#39;Jod&#39; (LTS), @aduh95</a><span class="when">2026-12-09</span></p>
+<p class="sig-note">This is a security release. Notable Changes ( CVE-2026-143941 ) http2: keep FileHandle alive during in-flight reads (Paolo Insogna) – High ( CVE-2026-143942 ) tls: reset authorized when renegotiating…</p>
+        </li>
+        <li>
+          <p class="sig-head"><span class="who">Node.js releases</span><a href="https://github.com/nodejs/node/releases/tag/v24.24.0" rel="noopener nofollow">2026-12-09, Version 24.24.0 &#39;Krypton&#39; (LTS), @aduh95</a><span class="when">2026-12-09</span></p>
+<p class="sig-note">This is a security release. Notable Changes ( CVE-2026-143941 ) http2: keep FileHandle alive during in-flight reads (Paolo Insogna) – High ( CVE-2026-143942 ) tls: reset authorized when renegotiating…</p>
+        </li>
+        <li>
+          <p class="sig-head"><span class="who">NVIDIA blog</span><a href="https://blogs.nvidia.com/blog/perplexity-computer-accelerated-computing-productivity/" rel="noopener nofollow">Perplexity Computer Runs on NVIDIA Accelerated Computing, Speeding Productivity at NVIDIA</a><span class="when">2026-12-08</span></p>
+<p class="sig-note">Perplexity is extending agents from the cloud to users’ local machines with Perplexity Computer, running NVIDIA accelerated computing and NVIDIA Nemotron open models. Inside NVIDIA, Perplexity’s…</p>
+        </li>
+      </ul>
+    </section>
+
+    <h2 class="serif" id="sources">Sources</h2>
+    <p>Every entry above links its own announcement. The feeds read this week:</p>
+    <ul class="sources">
+      <li>llama.cpp</li>
+      <li>Ollama</li>
+      <li>FreeToken</li>
+      <li>vLLM</li>
+      <li>NVIDIA models</li>
+      <li>Trending GGUF</li>
+      <li>Google open weights</li>
+      <li>Hugging Face blog</li>
+      <li>NVIDIA blog</li>
+      <li>Node.js releases</li>
+    </ul>
+    <p class="sources">The full source list, with a note on why each one is watched, is <a href="https://github.com/mlmrx/SovereignAI/blob/main/src/watchtower/sources.js" rel="noopener">in the repository</a> — as is the code that assembled this page. Nothing was fetched that is not in that file.</p>
+
+    <div class="series">
+      <a href="/blog">← All posts</a>
+      <a href="/feed.xml">Follow by feed →</a>
+    </div>
+  </article>
+</main>
+
+<footer class="shell-foot">
+  <div class="shell-in">
+    <div class="mark"><svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#d97757" d="M50 4 90 27v46L50 96 10 73V27z"/><path fill="#1b1a18" d="M34 29h34v10H45v7h18v10H45v7h23v10H34z"/></svg> SovereignAI</div>
+    <div class="cols">
+      <a href="/">Home</a>
+      <a href="/watch">Watch</a>
+      <a href="/a-day">A day with it</a>
+      <a href="/command-center">Command center</a>
+      <a href="/playground">Playground</a>
+      <a href="/what-is-sovereign-ai">What is sovereign AI?</a>
+      <a href="/why">The thesis</a>
+      <a href="/sovereignty">Sovereignty ledger</a>
+      <a href="/blog">Blog</a>
+      <a href="/answers">Answers</a>
+      <a href="/three-questions">The three questions</a>
+      <a href="/faq">FAQ</a>
+      <a href="/#install">Run the trial</a>
+      <a href="/#access">GitHub</a>
+    </div>
+    <p>Own every layer you can. Rent nothing you can&#39;t walk away from. · SovereignAI by Unify Dynamics · fair-source licensed (FSL-1.1-MIT), MIT after two years.</p>
+    <p>This website counts nothing: no analytics, no cookie-less counter, no cross-site tracking. Your SovereignAI instance reports nothing to anyone either.</p>
+  </div>
+</footer>
+
+</body>
+</html>

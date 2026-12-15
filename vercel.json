@@ -236,6 +236,10 @@
     {
       "source": "/blog/signals-2026-12-07",
       "destination": "/blog-signals-2026-12-07.html"
+    },
+    {
+      "source": "/blog/signals-2026-12-15",
+      "destination": "/blog-signals-2026-12-15.html"
     }
   ],
   "headers": [
