@@ -1,12 +1,12 @@
 {
-  "date": "2026-12-15",
+  "date": "2026-12-21",
   "published": true,
-  "route": "/blog/signals-2026-12-15",
+  "route": "/blog/signals-2026-12-21",
   "counts": {
     "found": 16,
-    "shown": 16,
+    "shown": 15,
     "held": 0,
-    "security": 0
+    "security": 1
   },
   "staleness": [
     {
@@ -17,9 +17,19 @@
     {
       "id": "blog",
       "severity": "alarm",
-      "message": "112 days since the last written post (2026-08-25). The blog promises a monthly note on what changed; two months of silence with weekly digests running is worse than no digests."
+      "message": "118 days since the last written post (2026-08-25). The blog promises a monthly note on what changed; two months of silence with weekly digests running is worse than no digests."
     }
   ],
-  "security": [],
-  "issue": "Automated watchtower run for 2026-12-15.\n\n## Staleness\n\n- The starter shelf was curated 2026-08, 4 months ago. Worth a review pass against this digest.\n- **112 days since the last written post (2026-08-25). The blog promises a monthly note on what changed; two months of silence with weekly digests running is worse than no digests.**\n\n## Engines\n\n- **llama.cpp**: [b13305: vulkan: support the internal op ggml_internal_top_k_rows (#34421)](https://github.com/ggml-org/llama.cpp/releases/tag/b13305) — 2026-12-14\n- **Ollama**: [v0.40.23](https://github.com/ollama/ollama/releases/tag/v0.40.23-rc0) — 2026-12-14\n- **FreeToken**: [v0.2.5](https://github.com/FlashML-org/FreeToken/releases/tag/v0.2.5) — 2026-12-12\n- **Ollama**: [v0.40.22](https://github.com/ollama/ollama/releases/tag/v0.40.22) — 2026-12-11\n- **vLLM**: [v0.35.0](https://github.com/vllm-project/vllm/releases/tag/v0.35.0) — 2026-12-08\n\n## Models\n\n- **NVIDIA models**: [nvidia/scenefields](https://huggingface.co/nvidia/scenefields) — 2026-12-12\n- **NVIDIA models**: [nvidia/EgoHand-v2-EA](https://huggingface.co/nvidia/EgoHand-v2-EA) — 2026-12-11\n- **Trending GGUF**: [ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF) — 2026-12-11\n- **Trending GGUF**: [Nanbeige/Nanbeige4.3-3B-GGUF](https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF) — 2026-12-08\n- **Google open weights**: [google/magenta-realtime-3](https://huggingface.co/google/magenta-realtime-3) — 2026-12-07\n\n## Hardware and platform\n\n- **Hugging Face blog**: [Programmatic Inference: Compiling Requests into Self-Verifying Programs](https://huggingface.co/blog/ibm-research/programmatic-inference) — 2026-12-14\n- **NVIDIA blog**: [What Should Companies Invest in When AI Models Keep Getting Better?](https://blogs.nvidia.com/blog/investing-when-models-keep-getting-better/) — 2026-12-14\n- **Hugging Face blog**: [Accelerating Color’s beta development with open models](https://huggingface.co/blog/color-speech) — 2026-12-10\n- **Node.js releases**: [2026-12-09, Version 22.24.0 'Jod' (LTS), @aduh95](https://github.com/nodejs/node/releases/tag/v22.24.0) — 2026-12-09\n- **Node.js releases**: [2026-12-09, Version 24.24.0 'Krypton' (LTS), @aduh95](https://github.com/nodejs/node/releases/tag/v24.24.0) — 2026-12-09\n- **NVIDIA blog**: [Perplexity Computer Runs on NVIDIA Accelerated Computing, Speeding Productivity at NVIDIA](https://blogs.nvidia.com/blog/perplexity-computer-accelerated-computing-productivity/) — 2026-12-08\n\n---\n\n16 new item(s) found, 16 published, 0 held back by the per-section cap.\n\n[Run log](https://github.com/mlmrx/SovereignAI/actions/runs/49454841588)"
+  "security": [
+    {
+      "title": "Node.js 26.15.1 fixes a critical vulnerability in JSON.parse",
+      "url": "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability",
+      "date": "2026-12-17",
+      "summary": "",
+      "sourceId": "node-security",
+      "sourceLabel": "Node.js security",
+      "category": "security"
+    }
+  ],
+  "issue": "Automated watchtower run for 2026-12-21.\n\n## Security — read first\n\n- **Node.js security**: [Node.js 26.15.1 fixes a critical vulnerability in JSON.parse](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability) — 2026-12-17\n\n## Staleness\n\n- The starter shelf was curated 2026-08, 4 months ago. Worth a review pass against this digest.\n- **118 days since the last written post (2026-08-25). The blog promises a monthly note on what changed; two months of silence with weekly digests running is worse than no digests.**\n\n## Engines\n\n- **llama.cpp**: [b13579: vulkan: fix BF16 matmul CI regressions (#35244)](https://github.com/ggml-org/llama.cpp/releases/tag/b13579) — 2026-12-21\n- **Ollama**: [v0.40.25](https://github.com/ollama/ollama/releases/tag/v0.40.25) — 2026-12-19\n- **Ollama**: [v0.40.25-rc0: Add muse-glimmer-1.5 (#20680)](https://github.com/ollama/ollama/releases/tag/v0.40.25-rc0) — 2026-12-19\n- **vLLM**: [v0.36.0rc1](https://github.com/vllm-project/vllm/releases/tag/v0.36.0rc1) — 2026-12-18\n- **vLLM**: [proto-v0.7.0: vllm-proto 0.7.0](https://github.com/vllm-project/vllm/releases/tag/proto-v0.7.0) — 2026-12-16\n\n## Models\n\n- **NVIDIA models**: [nvidia/Nemotron-Labs-Cascade-3-30B-A3B](https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B) — 2026-12-18\n- **Trending GGUF**: [unsloth/Muse-Glimmer-1.5-30B-GGUF](https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF) — 2026-12-18\n- **Trending GGUF**: [unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF](https://huggingface.co/unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF) — 2026-12-18\n- **Google open weights**: [google/glr-v4](https://huggingface.co/google/glr-v4) — 2026-12-16\n- **Google open weights**: [google/gmr-v4](https://huggingface.co/google/gmr-v4) — 2026-12-16\n- **NVIDIA models**: [nvidia/Qwen4-35B-A3B-NVFP4](https://huggingface.co/nvidia/Qwen4-35B-A3B-NVFP4) — 2026-12-14\n\n## Hardware and platform\n\n- **Hugging Face blog**: [Arabic ASR with NVIDIA Nemotron 3.5 Transcribe: Why the Prompt Language Matters](https://huggingface.co/blog/nvidia/nemotron-transcribe-arabic-prompts) — 2026-12-18\n- **Hugging Face blog**: [The finest Qwen4 harness adapters: a single LoRA adapter for efficient agentic coding at every reasoning level](https://huggingface.co/blog/qwen4-harness-adapters) — 2026-12-18\n- **Node.js releases**: [2026-12-17, Version 26.15.1 'Lithium' (LTS), @RafaelGSS](https://github.com/nodejs/node/releases/tag/v26.15.1) — 2026-12-17\n- **Node.js releases**: [2026-12-17, Version 27.0.0-alpha.0.4.0 (Alpha), @aduh95](https://github.com/nodejs/node/releases/tag/v27.0.0-alpha.0.4.0) — 2026-12-17\n\n---\n\n16 new item(s) found, 15 published, 0 held back by the per-section cap.\n\n[Run log](https://github.com/mlmrx/SovereignAI/actions/runs/50849658552)"
 }
