@@ -20,9 +20,9 @@
 
   /* ---------------- the workspace ---------------- */
   const personas = [
-    { id: 'p-atlas', name: 'Atlas', description: 'The everyday mind — direct, warm, cites its receipts.', system_prompt: 'You are the user\'s sovereign AI.', provider: null, model: null, temperature: null, use_memory: 1, use_knowledge: 1, created_at: ago(96), updated_at: ago(11) },
-    { id: 'p-scribe', name: 'Scribe', description: 'Long-form drafting with the citations left in.', system_prompt: 'You draft carefully.', provider: null, model: null, temperature: 0.4, use_memory: 1, use_knowledge: 1, created_at: ago(90), updated_at: ago(30) },
-    { id: 'p-ledger', name: 'Ledger', description: 'Money, renewals, and contracts. Nothing leaves the house.', system_prompt: 'You are precise about numbers.', provider: 'ollama', model: 'gemma4:e4b', temperature: 0.2, use_memory: 1, use_knowledge: 1, created_at: ago(74), updated_at: ago(6) },
+    { id: 'p-atlas', name: 'Atlas', description: 'The everyday mind — direct, warm, cites its receipts.', system_prompt: 'You are the user\'s sovereign AI.', provider: null, model: null, temperature: null, use_memory: 1, use_knowledge: 1, use_tools: 0, created_at: ago(96), updated_at: ago(11) },
+    { id: 'p-scribe', name: 'Scribe', description: 'Long-form drafting with the citations left in.', system_prompt: 'You draft carefully.', provider: null, model: null, temperature: 0.4, use_memory: 1, use_knowledge: 1, use_tools: 0, created_at: ago(90), updated_at: ago(30) },
+    { id: 'p-ledger', name: 'Ledger', description: 'Money, renewals, and contracts. Nothing leaves the house.', system_prompt: 'You are precise about numbers.', provider: 'ollama', model: 'gemma4:e4b', temperature: 0.2, use_memory: 1, use_knowledge: 1, use_tools: 1, created_at: ago(74), updated_at: ago(6) },
   ];
 
   // valid_to / superseded_by / importance as the server returns them: m-0 was
@@ -56,7 +56,21 @@
     { id: 'c-5', persona_id: 'p-scribe', title: 'Draft: letter to the insurer', created_at: ago(6), updated_at: ago(6), distilled_at: null },
   ];
 
-  const said = (id, conversation_id, role, content, days) => ({ id, conversation_id, role, content, provider: role === 'assistant' ? 'ollama' : null, model: role === 'assistant' ? 'gemma4:e4b' : null, model_digest: role === 'assistant' ? 'sha256:46e0c10c039e' : null, tokens_in: null, tokens_out: null, created_at: ago(days) });
+  const said = (id, conversation_id, role, content, days) => ({ id, conversation_id, role, content, provider: role === 'assistant' ? 'ollama' : null, model: role === 'assistant' ? 'gemma4:e4b' : null, model_digest: role === 'assistant' ? 'sha256:46e0c10c039e' : null, tokens_in: null, tokens_out: null, created_at: ago(days), tool_calls: null });
+
+  // The one reply in this fixture that used tools (Ledger has "Use tools" on).
+  // Its dates are worked out here, the way date_calc works them out, so the
+  // chips and the sentence agree whenever the demo is opened: the 1 March
+  // that followed the day the question was asked, and 60 days before it.
+  const leaseAsked = new Date(now - 23 * 864e5);
+  const leaseYear = leaseAsked.getUTCFullYear() + (leaseAsked.getUTCMonth() >= 2 ? 1 : 0);
+  const leaseRenewal = `${leaseYear}-03-01`;
+  const leaseNotice = new Date(Date.UTC(leaseYear, 2, 1) - 60 * 864e5).toISOString().slice(0, 10);
+  // As the server stores it: JSON text of { name, args, ok, summary } per call, never the results.
+  const leaseLookups = JSON.stringify([
+    { name: 'search_documents', args: { query: 'studio lease renewal notice' }, ok: true, summary: '3 passages' },
+    { name: 'date_calc', args: { date: leaseRenewal, add_days: -60 }, ok: true, summary: leaseNotice },
+  ]);
   const messages = {
     'c-1': [
       said('x-3', 'c-1', 'user', 'From now on, keep answers short and put the reasoning underneath, so I can skip it when I am in a hurry.', 40),
@@ -75,8 +89,8 @@
       said('x-10', 'c-5', 'assistant', 'A first draft:\n\nDear Shield Insurance,\n\nI am writing about policy SH-40192. The annual premium on this year\'s renewal notice is higher than last year\'s, and the notice does not say why. Please send a breakdown of the change and confirm the renewal date.\n\nYours faithfully', 6),
     ],
     'c-4': [
-      { id: 'x-1', conversation_id: 'c-4', role: 'user', content: 'When does the studio lease renew, and how long is the notice window?', provider: null, model: null, model_digest: null, tokens_in: null, tokens_out: null, created_at: ago(23) },
-      { id: 'x-2', conversation_id: 'c-4', role: 'assistant', content: 'It renews every March, and the notice window is 60 days — so the last useful date to give notice is the end of December.\n\nThat comes from clause 14 of studio-lease-2026.pdf, which I have indexed; the renewal date also matches a reminder that arrived in your inbox import.', provider: 'ollama', model: 'gemma4:e4b', model_digest: 'sha256:46e0c10c039e', tokens_in: 2210, tokens_out: 96, created_at: ago(23) },
+      { id: 'x-1', conversation_id: 'c-4', role: 'user', content: 'When does the studio lease renew, and how long is the notice window?', provider: null, model: null, model_digest: null, tokens_in: null, tokens_out: null, created_at: ago(23), tool_calls: null },
+      { id: 'x-2', conversation_id: 'c-4', role: 'assistant', content: `It renews every March, on the 1st, and the notice window is 60 days — so the last day to give notice is ${leaseNotice}.\n\nThat comes from clause 14 of studio-lease-2026.pdf, which I have indexed; the renewal date also matches a reminder that arrived in your inbox import.`, provider: 'ollama', model: 'gemma4:e4b', model_digest: 'sha256:46e0c10c039e', tokens_in: 2210, tokens_out: 96, created_at: ago(23), tool_calls: leaseLookups },
     ],
   };
 

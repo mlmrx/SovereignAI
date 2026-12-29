@@ -51,6 +51,8 @@ export function shouldReplaceSeedPersonas(store, data) {
     actual.model === null &&
     actual.temperature === null &&
     actual.use_memory === (expected.use_memory ? 1 : 0) &&
-    actual.use_knowledge === (expected.use_knowledge ? 1 : 0)
+    actual.use_knowledge === (expected.use_knowledge ? 1 : 0) &&
+    // Seeded personas never have tools on (ADR-33); one that does was edited.
+    actual.use_tools === 0
   ));
 }

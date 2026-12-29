@@ -108,7 +108,14 @@ Field types are JSON. `null`-able fields say so. Timestamps are ISO-8601
 strings. Ids are opaque strings unique within their table.
 
 ### personas
-`id, name, description, system_prompt, provider (null), model (null), temperature (null), use_memory (0|1), use_knowledge (0|1), created_at, updated_at`
+`id, name, description, system_prompt, provider (null), model (null), temperature (null), use_memory (0|1), use_knowledge (0|1), use_tools (0|1), created_at, updated_at`
+
+- `use_tools` — whether this persona's model may call the built-in read-only
+  tools during a chat turn (search the owner's documents and other
+  conversations, date arithmetic, a calculator). `0` by default. Archives
+  written before the field existed omit it; importers MUST read its absence
+  as `0`. The flag is a permission, not a promise: tools run only when the
+  model is served by Ollama on the same machine and reports tool support.
 
 ### conversations
 `id, persona_id (null), title, created_at, updated_at, external_id (null), source_platform (null), distilled_at (null)`
@@ -119,11 +126,26 @@ strings. Ids are opaque strings unique within their table.
   memories; `null` = never swept.
 
 ### messages
-`id, conversation_id, role (user|assistant|system), content, provider (null), model (null), model_digest (null), tokens_in (null), tokens_out (null), created_at`
+`id, conversation_id, role (user|assistant|system), content, provider (null), model (null), model_digest (null), tokens_in (null), tokens_out (null), created_at, tool_calls (JSON string | null)`
 
 - `model_digest` — the exact weights that produced an assistant reply (the
   Ollama model digest), when resolvable. `null` for providers that expose no
   digest and for rows predating tracking — unknown, never guessed.
+- `tool_calls` — what an assistant reply looked up with the built-in tools
+  before it answered, as a **string** of JSON: an array, in the order the
+  calls ran, of `{ "name": text, "args": object, "ok": true|false, "summary": text }`.
+  `name` is the tool (`search_documents`, `search_conversations`,
+  `date_calc`, `calculate`, or whatever name the model asked for when `ok` is
+  `false`); `args` are the arguments the model gave, with long text
+  shortened; `ok` is `false` when the call was refused or failed; `summary`
+  is one line about the result (`3 passages`, `2026-12-31`, `error: …`).
+  The results themselves are **not** stored or exported. `null` = the reply
+  made no tool calls, or predates the field. With tool calls,
+  `tokens_in` / `tokens_out` are sums over every request of the turn.
+  Importers MUST read an absent field as `null`, and SHOULD refuse a value
+  that is not a JSON array of such objects (SovereignAI accepts at most 64
+  calls and 64 KiB). A SovereignAI older than this field ignores it on
+  import: the conversation arrives whole, without the list of lookups.
 
 ### memories
 `id, content, created_at, origin (null), source_conversation_id (null), updated_at (null), author_provider (null), author_model (null), valid_to (null), superseded_by (null), importance (null)`

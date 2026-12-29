@@ -28,6 +28,36 @@ export const ollama = {
   },
 
   /**
+   * What the engine says one model can do: the `capabilities` array of
+   * POST /api/show (request body `{ model }`), for example
+   * ["completion", "tools", "thinking"]. Returns null when the engine answers
+   * without that field (an Ollama too old to report it): unknown, which a
+   * caller must not read as "cannot". Throws when the engine does not answer
+   * or does not know the model.
+   *
+   * Read on 2026-12-28: docs.ollama.com/api-reference/show-model-details
+   * (request `model`, optional `verbose`; response `capabilities`, an array
+   * of strings, "List of supported features") and docs/api.md in
+   * github.com/ollama/ollama (same request field; its example response shows
+   * `capabilities: ["completion", "vision"]`). Neither page lists the value
+   * for tool calling; the string "tools" is from the engine's source,
+   * types/model/capability.go (`CapabilityTools = Capability("tools")`), read
+   * the same day. The capability is the engine's reading of the model's
+   * prompt template, not a measure of how well the model calls tools.
+   */
+  async modelCapabilities(cfg, model) {
+    const res = await safeFetch(`${cfg.baseUrl}/api/show`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model }),
+      signal: AbortSignal.timeout(5000),
+    });
+    await ensureOk(res, 'Ollama');
+    const { capabilities } = await res.json();
+    return Array.isArray(capabilities) ? capabilities.filter((entry) => typeof entry === 'string') : null;
+  },
+
+  /**
    * Yields { type: 'reasoning', text } (0..n — Ollama >= 0.9 emits message.thinking
    * for thinking models; absent otherwise), { type: 'delta', text } (0..n), then
    * { type: 'done', usage, stopReason }.
@@ -43,14 +73,45 @@ export const ollama = {
    * outputs, added in Ollama 0.5). An older Ollama may refuse the request, and
    * the constraint covers shape, not meaning — callers still validate what
    * comes back.
+   *
+   * `tools` (optional) is a list of function schemas
+   * `{ type: 'function', function: { name, description, parameters } }`, sent
+   * as the top-level `tools` field of /api/chat. Without it (or with an empty
+   * list) the request is byte for byte what it was before tools existed. When
+   * the model asks for tools, the stream also yields
+   * { type: 'tool_calls', calls: [{ name, arguments }] } (0..n, one per
+   * stream line that carries calls; a caller gathers them), and the caller
+   * answers by calling again with two more kinds of message in `messages`:
+   * `{ role: 'assistant', content, tool_calls: [{ name, arguments }], thinking? }`
+   * and `{ role: 'tool', tool_name, content }`; `wireMessage` below puts them
+   * in Ollama's shape.
+   *
+   * Field names read on 2026-12-28, not taken from memory:
+   * docs.ollama.com/capabilities/tool-calling, docs.ollama.com/api/chat, and
+   * docs/api.md in github.com/ollama/ollama. Confirmed there: request `tools`
+   * as above; response `message.tool_calls[].function.name` and
+   * `.function.arguments`, where arguments is a JSON OBJECT, not a string;
+   * a tool result is `{ role: "tool", tool_name, content }` (`tool_name`, not
+   * `name`); an assistant turn sent back carries
+   * `tool_calls: [{ type: "function", function: { index, name, arguments } }]`;
+   * when streaming, "gather every chunk of thinking, content, and tool_calls,
+   * then return those fields together with any tool results in the follow-up
+   * request". No page shows an `id` on a call or a `tool_call_id` on a result,
+   * so none is sent or expected.
+   * Could not verify: whether one call is ever split across stream lines
+   * (every example shows whole calls, and each is read as whole here), and
+   * whether every engine version sends arguments as an object. So arguments
+   * that arrive as a string are parsed as JSON when they parse to an object
+   * and are otherwise passed on as they came, for the caller to refuse.
    */
-  async *chatStream({ cfg, model, system, messages, temperature, seed, maxTokens = 32000, contextTokens = 0, signal, format }) {
+  async *chatStream({ cfg, model, system, messages, temperature, seed, maxTokens = 32000, contextTokens = 0, signal, format, tools }) {
     const body = {
       model,
       stream: true,
-      messages: [...(system ? [{ role: 'system', content: system }] : []), ...messages],
+      messages: [...(system ? [{ role: 'system', content: system }] : []), ...messages.map(wireMessage)],
     };
     if (format) body.format = format;
+    if (Array.isArray(tools) && tools.length > 0) body.tools = tools;
     body.options = { num_predict: maxTokens };
     if (contextTokens > 0) body.options.num_ctx = contextTokens;
     if (temperature !== null && temperature !== undefined) body.options.temperature = temperature;
@@ -73,6 +134,8 @@ export const ollama = {
       if (typeof thinking === 'string' && thinking) yield { type: 'reasoning', text: thinking };
       const text = line.message?.content;
       if (typeof text === 'string' && text) yield { type: 'delta', text };
+      const calls = readToolCalls(line.message?.tool_calls);
+      if (calls.length > 0) yield { type: 'tool_calls', calls };
       if (line.done) {
         usage = { input_tokens: line.prompt_eval_count ?? null, output_tokens: line.eval_count ?? null };
         // Passed on only when the engine reports it. Its presence is what
@@ -133,3 +196,52 @@ export const ollama = {
     return embeddings;
   },
 };
+
+/**
+ * A message as Ollama's /api/chat reads it. A plain `{ role, content }`
+ * message is returned as the same object, so a turn without tools serializes
+ * exactly as it always did.
+ */
+function wireMessage(message) {
+  if (message.role === 'tool') {
+    return { role: 'tool', tool_name: message.tool_name, content: message.content };
+  }
+  if (message.role === 'assistant' && Array.isArray(message.tool_calls)) {
+    return {
+      role: 'assistant',
+      content: message.content ?? '',
+      ...(message.thinking ? { thinking: message.thinking } : {}),
+      tool_calls: message.tool_calls.map((call, index) => ({
+        type: 'function',
+        function: { index, name: call.name, arguments: call.arguments },
+      })),
+    };
+  }
+  return message;
+}
+
+/**
+ * The calls on one stream line as `{ name, arguments }`. Nothing is trusted:
+ * an entry that is not an object is dropped, a missing name becomes '' (which
+ * no tool has, so the caller answers it with an error result), and arguments
+ * are passed on as an object when they are one or parse to one.
+ */
+function readToolCalls(value) {
+  if (!Array.isArray(value)) return [];
+  const calls = [];
+  for (const entry of value) {
+    const fn = entry && typeof entry === 'object' ? entry.function : null;
+    if (!fn || typeof fn !== 'object') continue;
+    let args = fn.arguments;
+    if (typeof args === 'string') {
+      try {
+        const parsed = JSON.parse(args);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed;
+      } catch {
+        /* left as the string it was; argument validation refuses it by name */
+      }
+    }
+    calls.push({ name: typeof fn.name === 'string' ? fn.name : '', arguments: args ?? {} });
+  }
+  return calls;
+}

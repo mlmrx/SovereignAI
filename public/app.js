@@ -847,6 +847,7 @@ async function openConversation(id, { messageId = null } = {}) {
       addMessage(message.role === 'user' ? 'user' : 'assistant', message.content, {
         meta: message.model ? `${message.provider}/${message.model}` : '',
         id: message.id,
+        toolCalls: storedToolCalls(message),
       });
     }
     if (conversation.persona_id && state.personas.some((persona) => persona.id === conversation.persona_id)) {
@@ -966,7 +967,33 @@ function renderEmptyChat() {
   }));
 }
 
-function addMessage(role, content, { meta = '', sources = [], streaming = false, error = false, retryText = '', id = '' } = {}) {
+/* What an assistant reply looked up (ADR-33). The server stores the list as
+   JSON text in the message's tool_calls; null on a reply that made no lookups
+   or was written before tools existed. A list that does not parse shows
+   nothing, not an error. */
+function storedToolCalls(message) {
+  if (typeof message.tool_calls !== 'string') return [];
+  try {
+    const calls = JSON.parse(message.tool_calls);
+    return Array.isArray(calls) ? calls : [];
+  } catch {
+    return [];
+  }
+}
+
+/* One lookup as a chip: "date_calc → 2026-12-31". The summary is one line the
+   server wrote about the result, never the result. Built with textContent:
+   the tool's name and arguments are the model's own words. */
+function toolChip(call) {
+  const chip = document.createElement('span');
+  chip.className = `tool-chip${call?.ok === false ? ' failed' : ''}`;
+  chip.textContent = `${String(call?.name || 'tool')} → ${String(call?.summary || (call?.ok === false ? 'error' : 'done'))}`;
+  const args = call?.args && typeof call.args === 'object' ? JSON.stringify(call.args) : '';
+  if (args && args !== '{}') chip.title = `Asked with ${args}`;
+  return chip;
+}
+
+function addMessage(role, content, { meta = '', sources = [], streaming = false, error = false, retryText = '', id = '', toolCalls = [] } = {}) {
   $('.chat-empty', messagesEl)?.remove();
   const row = document.createElement('article');
   row.className = `message ${role}${error ? ' error' : ''}`;
@@ -1001,6 +1028,29 @@ function addMessage(role, content, { meta = '', sources = [], streaming = false,
     // body follows its own tail while the panel is open.
     reasoningBody.append(document.createTextNode(text));
     if (reasoningPanel.open) reasoningBody.scrollTop = reasoningBody.scrollHeight;
+  };
+
+  // Lookups sit under the answer, in the order they ran: live while the reply
+  // streams, and again from the stored message after a reload.
+  let toolList = null;
+  const addToolCall = (call) => {
+    if (role !== 'assistant' || !call) return;
+    if (!toolList) {
+      toolList = document.createElement('div');
+      toolList.className = 'tool-calls';
+      toolList.setAttribute('aria-label', 'Lookups made for this answer');
+      bubble.after(toolList);
+    }
+    toolList.appendChild(toolChip(call));
+  };
+  // A fact about this one answer (tools were skipped, a limit was hit). Shown
+  // as it arrives; not stored, so a reload does not bring it back.
+  const addNotice = (message) => {
+    if (role !== 'assistant' || !message) return;
+    const note = document.createElement('p');
+    note.className = 'message-notice';
+    note.textContent = String(message);
+    $('.message-content', row).appendChild(note);
   };
 
   const render = ({ cursor = false } = {}) => {
@@ -1047,6 +1097,7 @@ function addMessage(role, content, { meta = '', sources = [], streaming = false,
 
   if (streaming) render({ cursor: true });
   else finish();
+  for (const call of toolCalls) addToolCall(call);
   messagesEl.appendChild(row);
   maybeScrollToBottom(true);
   return {
@@ -1062,6 +1113,8 @@ function addMessage(role, content, { meta = '', sources = [], streaming = false,
     get text() { return raw; },
     get reasoningText() { return reasoningText; },
     appendReasoning,
+    addToolCall,
+    addNotice,
     finish,
   };
 }
@@ -1211,6 +1264,11 @@ async function sendMessage(overrideText) {
         pending.append(packet.data.text || '', { follow: shouldScroll });
       } else if (packet.event === 'reasoning') {
         pending.appendReasoning(packet.data.text || '');
+      } else if (packet.event === 'tool') {
+        pending.addToolCall(packet.data);
+        maybeScrollToBottom();
+      } else if (packet.event === 'notice') {
+        pending.addNotice(packet.data.message);
       } else if (packet.event === 'done') {
         usage = packet.data.usage || null;
         reasoningChars = Number(packet.data.reasoningChars) || 0;
@@ -2976,7 +3034,7 @@ function personaCard(persona = {}) {
     <button class="persona-summary" type="button" aria-expanded="false">
       <span class="persona-avatar">${escapeHtml(initial)}</span>
       <span class="persona-summary-copy"><strong>${escapeHtml(persona.name || 'New persona')}</strong><small>${escapeHtml(persona.description || 'Custom AI behavior')}</small></span>
-      <span class="persona-flags"><span class="persona-flag">${persona.use_memory ? 'Memory' : 'No memory'}</span><span class="persona-flag">${persona.use_knowledge ? 'Knowledge' : 'No knowledge'}</span></span>
+      <span class="persona-flags"><span class="persona-flag">${persona.use_memory ? 'Memory' : 'No memory'}</span><span class="persona-flag">${persona.use_knowledge ? 'Knowledge' : 'No knowledge'}</span>${persona.use_tools ? '<span class="persona-flag">Tools</span>' : ''}</span>
       ${icon('chevron')}
     </button>
     <div class="persona-fields">
@@ -2991,8 +3049,10 @@ function personaCard(persona = {}) {
       <div class="persona-options">
         <label class="check-row"><input type="checkbox" class="p-memory" ${persona.use_memory ? 'checked' : ''}/><span><strong>Use memory</strong></span></label>
         <label class="check-row"><input type="checkbox" class="p-knowledge" ${persona.use_knowledge ? 'checked' : ''}/><span><strong>Use knowledge</strong></span></label>
+        <label class="check-row"><input type="checkbox" class="p-tools" ${persona.use_tools ? 'checked' : ''}/><span><strong>Use tools</strong></span></label>
         <button class="btn small danger p-delete" type="button">Delete persona</button>
       </div>
+      <p class="persona-note">Tools let the model search your documents (when Use knowledge is on) and your other conversations, do date arithmetic and calculate; they only read this workspace, and they run only with a model on this machine, served by Ollama, that supports tool calling.</p>
     </div>`;
   $('.p-provider', card).value = persona.provider || '';
   $('.persona-summary', card).addEventListener('click', (event) => {
@@ -3023,7 +3083,7 @@ function personaCard(persona = {}) {
 }
 
 $('#persona-new').addEventListener('click', () => {
-  const card = personaCard({ name: 'New persona', description: 'A focused role for your workspace', system_prompt: 'You are a capable, candid assistant. Be clear, useful, and honest about uncertainty.', use_memory: true, use_knowledge: false });
+  const card = personaCard({ name: 'New persona', description: 'A focused role for your workspace', system_prompt: 'You are a capable, candid assistant. Be clear, useful, and honest about uncertainty.', use_memory: true, use_knowledge: false, use_tools: false });
   $('#persona-editor').prepend(card);
   card.classList.add('open');
   $('.persona-summary', card).setAttribute('aria-expanded', 'true');
@@ -3044,6 +3104,7 @@ function collectPersonaChanges(defaults = state.config?.defaults || {}) {
       temperature,
       use_memory: $('.p-memory', card).checked,
       use_knowledge: $('.p-knowledge', card).checked,
+      use_tools: $('.p-tools', card).checked,
     };
     if (!payload.name || !payload.system_prompt) throw new Error('Every persona needs a name and system prompt.');
     if (temperature !== null && (!Number.isFinite(temperature) || temperature < 0 || temperature > 2)) {

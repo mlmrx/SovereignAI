@@ -262,6 +262,17 @@ export function openDb(dataDir) {
   // ("sovereign distill") — set even when the sweep found nothing, so
   // re-running distillation is idempotent instead of re-billing every chat.
   ensureColumn(db, 'conversations', 'distilled_at', 'TEXT');
+  // Tools in chat (ADR-33), both columns here and nowhere in SCHEMA.
+  // personas.use_tools: whether this persona's model may call the read-only
+  // tools in src/tools/. 0 on every existing row and every seeded persona:
+  // nobody gets tools they did not turn on.
+  // messages.tool_calls: JSON text, `[{ name, args, ok, summary }]`, the
+  // lookups an assistant reply made, so the transcript can show them after a
+  // reload. NULL means none were made, or the reply predates the column. It
+  // holds the model's search words and a one-line summary of each result,
+  // never the result itself.
+  ensureColumn(db, 'personas', 'use_tools', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'messages', 'tool_calls', 'TEXT');
   // Partial index: only imported conversations carry an external_id, and this
   // is what makes re-importing the same export idempotent instead of
   // duplicating every conversation on a second run.
@@ -380,13 +391,14 @@ export class Store {
       temperature: p.temperature ?? null,
       use_memory: p.use_memory ? 1 : 0,
       use_knowledge: p.use_knowledge ? 1 : 0,
+      use_tools: p.use_tools ? 1 : 0,
       created_at: now(),
       updated_at: now(),
     };
     this.db
       .prepare(
-        `INSERT INTO personas (id, name, description, system_prompt, provider, model, temperature, use_memory, use_knowledge, created_at, updated_at)
-         VALUES (:id, :name, :description, :system_prompt, :provider, :model, :temperature, :use_memory, :use_knowledge, :created_at, :updated_at)`
+        `INSERT INTO personas (id, name, description, system_prompt, provider, model, temperature, use_memory, use_knowledge, use_tools, created_at, updated_at)
+         VALUES (:id, :name, :description, :system_prompt, :provider, :model, :temperature, :use_memory, :use_knowledge, :use_tools, :created_at, :updated_at)`
       )
       .run(row);
     return this.getPersona(row.id);
@@ -405,12 +417,13 @@ export class Store {
       temperature: p.temperature !== undefined ? p.temperature : existing.temperature,
       use_memory: p.use_memory !== undefined ? (p.use_memory ? 1 : 0) : existing.use_memory,
       use_knowledge: p.use_knowledge !== undefined ? (p.use_knowledge ? 1 : 0) : existing.use_knowledge,
+      use_tools: p.use_tools !== undefined ? (p.use_tools ? 1 : 0) : existing.use_tools,
       updated_at: now(),
     };
     this.db
       .prepare(
         `UPDATE personas SET name=:name, description=:description, system_prompt=:system_prompt, provider=:provider,
-         model=:model, temperature=:temperature, use_memory=:use_memory, use_knowledge=:use_knowledge, updated_at=:updated_at
+         model=:model, temperature=:temperature, use_memory=:use_memory, use_knowledge=:use_knowledge, use_tools=:use_tools, updated_at=:updated_at
          WHERE id=:id`
       )
       .run(row);
@@ -594,11 +607,13 @@ export class Store {
       tokens_in: m.tokens_in ?? null,
       tokens_out: m.tokens_out ?? null,
       created_at: now(),
+      // JSON text of the lookups this reply made (ADR-33), or null.
+      tool_calls: m.tool_calls ?? null,
     };
     this.db
       .prepare(
-        `INSERT INTO messages (id, conversation_id, role, content, provider, model, model_digest, tokens_in, tokens_out, created_at)
-         VALUES (:id, :conversation_id, :role, :content, :provider, :model, :model_digest, :tokens_in, :tokens_out, :created_at)`
+        `INSERT INTO messages (id, conversation_id, role, content, provider, model, model_digest, tokens_in, tokens_out, created_at, tool_calls)
+         VALUES (:id, :conversation_id, :role, :content, :provider, :model, :model_digest, :tokens_in, :tokens_out, :created_at, :tool_calls)`
       )
       .run(row);
     this.conversationRevision++;
@@ -1213,9 +1228,9 @@ export class Store {
    */
   importAll(data, { replacePersonas = false, digest } = {}) {
     const tables = {
-      personas: 'INSERT OR REPLACE INTO personas (id, name, description, system_prompt, provider, model, temperature, use_memory, use_knowledge, created_at, updated_at) VALUES (:id, :name, :description, :system_prompt, :provider, :model, :temperature, :use_memory, :use_knowledge, :created_at, :updated_at)',
+      personas: 'INSERT OR REPLACE INTO personas (id, name, description, system_prompt, provider, model, temperature, use_memory, use_knowledge, use_tools, created_at, updated_at) VALUES (:id, :name, :description, :system_prompt, :provider, :model, :temperature, :use_memory, :use_knowledge, :use_tools, :created_at, :updated_at)',
       conversations: 'INSERT OR REPLACE INTO conversations (id, persona_id, title, created_at, updated_at, external_id, source_platform, distilled_at) VALUES (:id, :persona_id, :title, :created_at, :updated_at, :external_id, :source_platform, :distilled_at)',
-      messages: 'INSERT OR REPLACE INTO messages (id, conversation_id, role, content, provider, model, model_digest, tokens_in, tokens_out, created_at) VALUES (:id, :conversation_id, :role, :content, :provider, :model, :model_digest, :tokens_in, :tokens_out, :created_at)',
+      messages: 'INSERT OR REPLACE INTO messages (id, conversation_id, role, content, provider, model, model_digest, tokens_in, tokens_out, created_at, tool_calls) VALUES (:id, :conversation_id, :role, :content, :provider, :model, :model_digest, :tokens_in, :tokens_out, :created_at, :tool_calls)',
       memories:
         'INSERT OR REPLACE INTO memories (id, content, created_at, origin, source_conversation_id, updated_at, author_provider, author_model, valid_to, superseded_by, importance) VALUES (:id, :content, :created_at, :origin, :source_conversation_id, :updated_at, :author_provider, :author_model, :valid_to, :superseded_by, :importance)',
       life_records:
@@ -1569,6 +1584,8 @@ function normalizePersona(row) {
     temperature: nullableNumber(row.temperature, 'temperature'),
     use_memory: binaryFlag(row.use_memory, 'use_memory', 1),
     use_knowledge: binaryFlag(row.use_knowledge, 'use_knowledge', 0),
+    // Absent in archives written before tools existed (ADR-33): off.
+    use_tools: binaryFlag(row.use_tools, 'use_tools', 0),
     created_at: timestamp(row.created_at, 'created_at'),
     updated_at: timestamp(row.updated_at, 'updated_at'),
   };
@@ -1601,7 +1618,41 @@ function normalizeMessage(row) {
     tokens_in: nullableInteger(row.tokens_in, 'tokens_in', 0),
     tokens_out: nullableInteger(row.tokens_out, 'tokens_out', 0),
     created_at: timestamp(row.created_at, 'created_at'),
+    tool_calls: nullableToolCalls(row.tool_calls),
   };
+}
+
+/**
+ * messages.tool_calls on import (ADR-33): absent or null in archives written
+ * before tools existed, otherwise JSON text of `[{ name, args, ok, summary }]`.
+ * The text is kept exactly as it came when it is valid, so an archive
+ * re-exports with the same bytes. It is shown in the transcript, so the shape
+ * is checked: an archive is a file anyone can write.
+ */
+function nullableToolCalls(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || value.length > 64 * 1024) throw new Error('tool_calls must be a JSON string of at most 64 KiB, or null');
+  let calls;
+  try {
+    calls = JSON.parse(value);
+  } catch {
+    throw new Error('tool_calls must be valid JSON');
+  }
+  if (!Array.isArray(calls) || calls.length > 64) throw new Error('tool_calls must be a JSON array of at most 64 calls');
+  for (const call of calls) {
+    const plain = call !== null && typeof call === 'object' && !Array.isArray(call);
+    const args = plain ? call.args : null;
+    if (
+      !plain ||
+      typeof call.name !== 'string' || call.name.length > 64 ||
+      args === null || typeof args !== 'object' || Array.isArray(args) ||
+      typeof call.ok !== 'boolean' ||
+      typeof call.summary !== 'string' || call.summary.length > 512
+    ) {
+      throw new Error('each tool_calls entry must be { name (text), args (object), ok (true|false), summary (text) }');
+    }
+  }
+  return value;
 }
 
 function normalizeMemory(row) {
