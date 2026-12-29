@@ -130,7 +130,7 @@
 
   const FIXTURES = () => ({
     '/api/status': {
-      name: 'Atlas', version: '0.5.0', uptimeSeconds: 82_400,
+      name: 'Atlas', version: '0.7.0', uptimeSeconds: 82_400,
       counts: { personas: personas.length, conversations: conversations.length, documents: documents.length, memories: current().length, training_projects: 1 },
       defaults: { provider: 'ollama', model: 'gemma4:e4b' },
       setupComplete: true,

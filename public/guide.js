@@ -324,7 +324,7 @@ function bootDemo() {
     badge.insertAdjacentHTML('afterend', ' <a href="/playground" style="font-size:.72rem;margin-left:10px;color:inherit">⬡ playground</a>');
   }
   state.snapshot = {
-    status: { name: 'Atlas', version: '0.6.0', setupComplete: true, counts: { conversations: 6, documents: 3, memories: 1, personas: 4 } },
+    status: { name: 'Atlas', version: '0.7.0', setupComplete: true, counts: { conversations: 6, documents: 3, memories: 1, personas: 4 } },
     config: { embeddings: { model: 'nomic-embed-text' } },
     recipes: [],
     ollamaModels: [{ id: 'gemma4:e4b' }, { id: 'minicpm-v4.6:1b' }],

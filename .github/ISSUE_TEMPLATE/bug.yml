@@ -11,7 +11,7 @@ body:
     attributes:
       label: Version
       description: "`sovereign --version`, the container tag, or the commit on main."
-      placeholder: v0.6.0 · ghcr.io/mlmrx/sovereignai:0.6.0 · main@abc1234
+      placeholder: v0.7.0 · ghcr.io/mlmrx/sovereignai:0.7.0 · main@abc1234
     validations:
       required: true
   - type: dropdown
