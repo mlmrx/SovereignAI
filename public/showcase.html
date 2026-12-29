@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Showcase — what SovereignAI does, shown working</title>
+<meta name="description" content="Use cases for a private AI on your own machine, each shown as a short animated walkthrough with the real commands and the lines the product printed: move in from ChatGPT, ask your documents, audit subscriptions, see what leaves, export and verify." />
+<link rel="canonical" href="https://mysovereign.ai/showcase" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path fill='%23d97757' d='M50 4 90 27v46L50 96 10 73V27z'/><path fill='%231f1e1d' d='M34 29h34v10H45v7h18v10H45v7h23v10H34z'/></svg>" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Showcase — what SovereignAI does, shown working" />
+<meta property="og:description" content="Short animated walkthroughs of a private AI on your own machine, with the real commands and the lines the product printed." />
+<meta property="og:url" content="https://mysovereign.ai/showcase" />
+<meta property="og:site_name" content="SovereignAI" />
+<meta property="og:image" content="https://mysovereign.ai/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Sovereign AI. You own every layer. Runs on your machine, remembers with receipts, proves you can leave." />
+<meta name="twitter:image" content="https://mysovereign.ai/og.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Showcase — SovereignAI" />
+<meta name="twitter:description" content="What a private AI on your own machine does, shown working: short animated walkthroughs with real commands and real output." />
+<link rel="stylesheet" href="/doc.css" />
+<link rel="stylesheet" href="/shell.css" />
+<link rel="stylesheet" href="/showcase.css" />
+<script src="/shell.js"></script>
+<!-- showcase:jsonld -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  "name": "SovereignAI showcase",
+  "description": "Five things SovereignAI does, each shown as a short animated walkthrough with the same steps written out.",
+  "url": "https://mysovereign.ai/showcase",
+  "inLanguage": "en",
+  "publisher": {
+    "@type": "Organization",
+    "name": "Unify Dynamics",
+    "url": "https://mysovereign.ai"
+  },
+  "mainEntity": {
+    "@type": "ItemList",
+    "numberOfItems": 5,
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Ask your own documents",
+        "description": "Drop in a lease. Get the clause, quoted, with the file it came from.",
+        "url": "https://mysovereign.ai/showcase#ask-your-documents"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "Find the subscriptions hiding in your inbox",
+        "description": "A mailbox file in, a list of what you pay for out. No password, no connector, no model.",
+        "url": "https://mysovereign.ai/showcase#subscriptions-in-your-inbox"
+      },
+      {
+        "@type": "ListItem",
+        "position": 3,
+        "name": "Leave with everything, and prove it",
+        "description": "One file holds the whole workspace. Anyone can check it against its own checksums.",
+        "url": "https://mysovereign.ai/showcase#leave-with-everything"
+      },
+      {
+        "@type": "ListItem",
+        "position": 4,
+        "name": "Pick a model that fits your machine",
+        "description": "The shelf is sized against your memory from each model’s real download, with the licence shown first.",
+        "url": "https://mysovereign.ai/showcase#a-model-that-fits"
+      },
+      {
+        "@type": "ListItem",
+        "position": 5,
+        "name": "Bake a model that talks the way you want",
+        "description": "A base model, a system prompt and a few parameters, saved as a recipe you can rebuild anywhere.",
+        "url": "https://mysovereign.ai/showcase#a-model-with-your-voice"
+      }
+    ]
+  }
+}
+</script>
+<!-- /showcase:jsonld -->
+<style>
+  .sc-contents { list-style: none; margin: 26px 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 4px 22px; }
+  .sc-contents a { display: block; padding: 7px 0; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none; font-size: 0.93rem; }
+  .sc-contents a:hover { color: var(--terra); }
+  .sc-contents span { color: var(--terra); font-size: 0.74rem; letter-spacing: 0.08em; margin-right: 6px; font-variant-numeric: tabular-nums; }
+  .sc-contents em { float: right; font-style: normal; color: var(--dim); font-size: 0.76rem; font-variant-numeric: tabular-nums; }
+  .sc-how { font-size: 0.88rem; color: var(--dim); border-left: 2px solid var(--terra); padding-left: 14px; margin: 26px 0 0; }
+  .sc-case { margin: 64px 0 0; padding-top: 34px; border-top: 1px solid var(--rule); scroll-margin-top: 70px; }
+  .sc-case h2 { margin: 0 0 6px; }
+  .sc-hook { margin: 0 0 20px; color: var(--dim); font-size: 1.02rem; }
+  .sc-written { margin: 18px 0 0; }
+  .sc-written summary { cursor: pointer; color: var(--terra); font-size: 0.9rem; font-weight: 600; }
+  .sc-written ol { margin: 16px 0 0; padding-left: 22px; }
+  .sc-written li { margin: 0 0 20px; }
+  .sc-w-say { margin: 0 0 8px; font-weight: 600; }
+  .sc-written pre { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; }
+  .sc-written blockquote { margin: 8px 0; padding: 8px 14px; border-left: 2px solid var(--terra); background: var(--terra-soft); font-size: 0.92rem; }
+  .sc-written blockquote cite { display: block; margin-top: 4px; font-size: 0.76rem; color: var(--dim); font-style: normal; }
+  .sc-written mark { background: none; color: inherit; border-bottom: 2px solid var(--terra); }
+  .sc-w-you, .sc-w-ai, .sc-w-note, .sc-w-big, .sc-w-list, .sc-w-head { margin: 6px 0; font-size: 0.92rem; }
+  .sc-w-ai span, .sc-w-note { color: var(--dim); font-size: 0.84rem; }
+  .sc-w-head { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.7rem; color: var(--terra); margin-top: 12px; }
+  .sc-w-rows { margin: 6px 0; padding-left: 18px; font-size: 0.9rem; }
+  .sc-w-rows li { margin: 0 0 3px; }
+  .sc-w-rows span { color: var(--dim); font-size: 0.82rem; }
+  .sc-w-kv, .sc-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 8px 0; font-size: 0.9rem; }
+  .sc-w-kv dt, .sc-facts dt { color: var(--dim); }
+  .sc-w-kv dd, .sc-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .sc-facts { margin-top: 18px; padding: 14px 16px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; }
+  .sc-facts dt { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.1em; padding-top: 3px; }
+  @media (max-width: 560px) {
+    .sc-facts, .sc-w-kv { grid-template-columns: 1fr; gap: 0 0; }
+    .sc-facts dd, .sc-w-kv dd { margin-bottom: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="shell-bar">
+  <div class="shell-in">
+    <a class="shell-brand" href="/">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#d97757" d="M50 4 90 27v46L50 96 10 73V27z"/><path fill="#1b1a18" d="M34 29h34v10H45v7h18v10H45v7h23v10H34z"/></svg>
+      SovereignAI
+    </a>
+    <nav class="shell-links">
+      <a href="/">Home</a>
+      <a href="/watch">Why</a>
+      <a href="/playground">What</a>
+      <a href="/command-center">How</a>
+      <a href="/sovereignty">Ledger</a>
+      <a href="/blog">Blog</a>
+      <span class="shell-theme" data-theme-mount></span>
+      <a class="shell-cta" href="/#install">Run it</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <p class="eyebrow">Showcase · <!-- showcase:n -->five<!-- /showcase:n --> things it does, shown working</p>
+    <h1 class="serif">Watch it work.</h1>
+    <p class="lede">Each of these is something a person does with a private AI on their own machine, played back in under a minute. Press play, or open the written steps under any of them.</p>
+
+    <ol class="sc-contents">
+<!-- showcase:contents -->
+      <li><a href="#ask-your-documents"><span>01</span> Ask your own documents <em>0:26</em></a></li>
+      <li><a href="#subscriptions-in-your-inbox"><span>02</span> Find the subscriptions hiding in your inbox <em>0:22</em></a></li>
+      <li><a href="#leave-with-everything"><span>03</span> Leave with everything, and prove it <em>0:21</em></a></li>
+      <li><a href="#a-model-that-fits"><span>04</span> Pick a model that fits your machine <em>0:16</em></a></li>
+      <li><a href="#a-model-with-your-voice"><span>05</span> Bake a model that talks the way you want <em>0:20</em></a></li>
+<!-- /showcase:contents -->
+    </ol>
+
+    <p class="sc-how">How these were made, because it matters: each walkthrough is an animation drawn in your browser from a script, not a screen recording, and no video file is downloaded. The commands are real, the printed lines are what the product printed, and the answers are what a local model said, captured by running SovereignAI on a laptop with 32 GB of memory and a 4 GB graphics card. The files belong to an invented resident. Host names, addresses and tokens are replaced with examples. Where a feature has a limit, it is stated under the walkthrough, and the full list of what is not yet sovereign is in <a href="/sovereignty">the ledger</a>.</p>
+
+<!-- showcase:cases -->
+    <article class="sc-case" id="ask-your-documents">
+      <p class="eyebrow">01 · Knowledge · 0:26</p>
+      <h2 class="serif">Ask your own documents</h2>
+      <p class="sc-hook">Drop in a lease. Get the clause, quoted, with the file it came from.</p>
+      <div class="sc-player" data-case="ask-your-documents"><p class="sc-fallback">This walkthrough is an animation and needs JavaScript. The same steps are written out just below.</p></div>
+      <details class="sc-written">
+        <summary>Read it instead: the four steps, written out</summary>
+        <ol>
+          <li>
+            <p class="sc-w-say">Drop in the papers you actually have to deal with: a lease, an insurance schedule, last August’s meeting notes.</p>
+            <p class="sc-w-head">Your documents</p>
+            <ul class="sc-w-rows"><li>studio-lease-2026.md <span>indexed · embedded</span></li><li>ops-meeting-2026-08-12.md <span>indexed · embedded</span></li><li>insurance-policy-shield.md <span>indexed · embedded</span></li></ul>
+            <p class="sc-w-note">Text is extracted and indexed on this machine: PDF, DOCX, Markdown, plain text.</p>
+          </li>
+          <li>
+            <p class="sc-w-say">Ask in your own words. The passage that answers comes first, with your words marked in it.</p>
+            <p class="sc-w-you"><b>You:</b> when does the lease renew and how much notice</p>
+            <blockquote>Clause 14. Renewal. This agreement <mark>renews</mark> automatically for a further twelve months on 1 March of each year unless either party gives sixty (60) days written <mark>notice</mark> of non-<mark>renewal</mark> before the <mark>renewal</mark> date.<cite>studio-lease-2026.md · covers lease, renew, notice</cite></blockquote>
+            <ul class="sc-w-rows"><li>ops-meeting-2026-08-12.md <span>also covers lease, renew, notice</span></li><li>insurance-policy-shield.md <span>covers renew</span></li></ul>
+          </li>
+          <li>
+            <p class="sc-w-say">In chat, the answer cites the passage it used. This reply is the real one, from an 8-billion-parameter model on a laptop.</p>
+            <p class="sc-w-you"><b>You:</b> What does my studio lease say about renewal? Quote the clause and name the file.</p>
+            <p class="sc-w-ai"><b>It answers:</b> According to [1] (studio-lease-2026.md), Clause 14 states: &quot;This agreement renews automatically for a further twelve months on 1 March of each year unless either party gives sixty (60) days written notice of non-renewal before the renewal date.&quot; <span>([1] studio-lease-2026.md · ollama / llama3.1 · weights 46e0c10c039e · answered on this machine)</span></p>
+          </li>
+          <li>
+            <p class="sc-w-say">And when your documents do not say, it says so.</p>
+            <p class="sc-w-you"><b>You:</b> What does my lease say about subletting?</p>
+            <p class="sc-w-ai"><b>It answers:</b> There is no information about subletting in the provided excerpts. <span>(ollama / llama3.1 · answered on this machine)</span></p>
+            <p class="sc-w-note">Keyword search always works, offline. A local embedding model adds meaning-based search when you install one.</p>
+          </li>
+        </ol>
+      </details>
+      <dl class="sc-facts">
+        <dt>Ships as</dt><dd>the Knowledge view · <code>GET /api/search</code> · the same ranking feeds chat and the MCP tools</dd>
+        <dt>The limit</dt><dd>It finds and quotes. A small model can still misread a clause, which is why the passage and the file name are shown: check them.</dd>
+        <dt>Try it</dt><dd>Open Knowledge, drop in a file, ask.</dd>
+      </dl>
+    </article>
+
+    <article class="sc-case" id="subscriptions-in-your-inbox">
+      <p class="eyebrow">02 · Life import · 0:22</p>
+      <h2 class="serif">Find the subscriptions hiding in your inbox</h2>
+      <p class="sc-hook">A mailbox file in, a list of what you pay for out. No password, no connector, no model.</p>
+      <div class="sc-player" data-case="subscriptions-in-your-inbox"><p class="sc-fallback">This walkthrough is an animation and needs JavaScript. The same steps are written out just below.</p></div>
+      <details class="sc-written">
+        <summary>Read it instead: the four steps, written out</summary>
+        <ol>
+          <li>
+            <p class="sc-w-say">Export your mailbox as a file; Google Takeout will give you one. No password changes hands.</p>
+            <pre><code>$ sovereign import-email takeout.mbox --dry-run
+Scanning takeout.mbox for life records — pattern matching only, on this machine; email bodies are not stored.
+Dry run: nothing will be written.
+Scanned 48 messages: 43 receipts, 44 subscriptions, 2 renewals, 1 booking (dry run — not stored).</code></pre>
+          </li>
+          <li>
+            <p class="sc-w-say">Happy with the preview? Run it for real. Only the sentence that justifies each record is kept.</p>
+            <pre><code>$ sovereign import-email takeout.mbox
+Scanned 48 messages: 43 receipts, 44 subscriptions, 2 renewals, 1 booking.
+Review them in the Mind view: subscription audit and renewals radar are live. Heuristics can be wrong — every record shows its evidence.</code></pre>
+          </li>
+          <li>
+            <p class="sc-w-say">A year of receipts adds up to a number nobody else is going to show you.</p>
+            <p class="sc-w-head">Subscription audit</p>
+            <p class="sc-w-big"><strong>$136.97</strong> a month, estimated, across 4 recurring merchants</p>
+            <ul class="sc-w-rows"><li>Brushwork <span>$59.99 · monthly · seen 12 times</span></li><li>IronWorks Gym <span>$49.00 · monthly · seen 13 times</span></li><li>Streamly <span>$17.99 · monthly · seen 12 times</span></li><li>Skyvault <span>$9.99 · monthly · last seen 160 days ago</span></li></ul>
+          </li>
+          <li>
+            <p class="sc-w-say">And the two charges about to land, each with the sentence it was read from.</p>
+            <p class="sc-w-head">Renewals radar</p>
+            <ul class="sc-w-rows"><li>Shield Insurance <span>in 20 days · $1,240.00</span></li><li>IronWorks Gym <span>in 28 days · $588.00</span></li></ul>
+            <blockquote>Your annual membership <mark>renews on January 26, 2027</mark> for <mark>$588.00</mark> unless you cancel before the renewal date.<cite>the evidence kept for that record</cite></blockquote>
+          </li>
+        </ol>
+      </details>
+      <dl class="sc-facts">
+        <dt>Ships as</dt><dd><code>sovereign import-email</code> · Mind → Life signals · <code>GET /api/life</code></dd>
+        <dt>The limit</dt><dd>Pattern matching, not understanding. It reads dates the US way, knows a short list of currencies, and will miss a receipt that is worded unusually. Every record shows the sentence it was read from and can be deleted.</dd>
+        <dt>Try it</dt><dd><code>sovereign import-email takeout.mbox --dry-run</code></dd>
+      </dl>
+    </article>
+
+    <article class="sc-case" id="leave-with-everything">
+      <p class="eyebrow">03 · Exit · 0:21</p>
+      <h2 class="serif">Leave with everything, and prove it</h2>
+      <p class="sc-hook">One file holds the whole workspace. Anyone can check it against its own checksums.</p>
+      <div class="sc-player" data-case="leave-with-everything"><p class="sc-fallback">This walkthrough is an animation and needs JavaScript. The same steps are written out just below.</p></div>
+      <details class="sc-written">
+        <summary>Read it instead: the four steps, written out</summary>
+        <ol>
+          <li>
+            <p class="sc-w-say">The test of ownership is whether you can leave. One command writes everything out.</p>
+            <pre><code>$ sovereign export atlas.json
+Exported 150 rows to atlas.json
+Archive digest sha256:21a0be0e5e1d3c6905f080129e1da880a164bebd36f1f485cd47f5c8c14817f7
+Verify anytime with: sovereign verify atlas.json</code></pre>
+          </li>
+          <li>
+            <p class="sc-w-say">Anyone can check the archive against its own manifest, without importing a thing.</p>
+            <pre><code>$ sovereign verify atlas.json
+  ✓ conversations: 7 rows
+  ✓ messages: 18 rows
+  ✓ memories: 26 rows
+  ✓ life_records: 90 rows
+  ✓ documents: 3 rows
+Result: verified. Archive digest sha256:21a0be0e5e1d…</code></pre>
+          </li>
+          <li>
+            <p class="sc-w-say">Change one remembered fact inside the file, and the check names the table that was touched.</p>
+            <pre><code>$ sovereign verify tampered.json
+  ✓ messages: 18 rows
+  ✗ memories: 26 rows — expected 26 rows / bf8c54ea0581, found 26 rows / 2a2f51220e4b
+  ✓ life_records: 90 rows
+Result: FAILED verification.</code></pre>
+          </li>
+          <li>
+            <p class="sc-w-say">Taking it somewhere you do not control? Seal it with a passphrase only you hold.</p>
+            <pre><code>$ sovereign export atlas.enc.json --encrypt
+Exported 150 rows to atlas.enc.json (encrypted: aes-256-gcm, scrypt-derived key)
+Verify anytime with: sovereign verify atlas.enc.json</code></pre>
+          </li>
+        </ol>
+      </details>
+      <dl class="sc-facts">
+        <dt>Ships as</dt><dd><code>sovereign export</code> · <code>sovereign verify</code> · <code>sovereign import</code> · a documented archive format</dd>
+        <dt>The limit</dt><dd>The archive is plain JSON unless you pass --encrypt. Lose the passphrase and the encrypted archive is gone: there is no recovery, by design.</dd>
+        <dt>Try it</dt><dd><code>sovereign export me.json &amp;&amp; sovereign verify me.json</code></dd>
+      </dl>
+    </article>
+
+    <article class="sc-case" id="a-model-that-fits">
+      <p class="eyebrow">04 · Models · 0:16</p>
+      <h2 class="serif">Pick a model that fits your machine</h2>
+      <p class="sc-hook">The shelf is sized against your memory from each model’s real download, with the licence shown first.</p>
+      <div class="sc-player" data-case="a-model-that-fits"><p class="sc-fallback">This walkthrough is an animation and needs JavaScript. The same steps are written out just below.</p></div>
+      <details class="sc-written">
+        <summary>Read it instead: the three steps, written out</summary>
+        <ol>
+          <li>
+            <p class="sc-w-say">Before you download twenty gigabytes, ask what this machine can carry. This one has 32 GB of memory and a 4 GB graphics card.</p>
+            <p class="sc-w-head">Everyday chat</p>
+            <ul class="sc-w-rows"><li>gemma4:e4b <span>fits · 6.6 GB</span></li><li>granite4.2:3b <span>fits · 2.2 GB</span></li></ul>
+            <p class="sc-w-head">Reasoning</p>
+            <ul class="sc-w-rows"><li>qwen3.8:27b <span>tight · 18 GB</span></li><li>muse-glimmer-1.5:30b <span>tight · 19 GB</span></li></ul>
+            <p class="sc-w-head">Frontier class</p>
+            <ul class="sc-w-rows"><li>qwen4:35b-a3b <span>too big · 37 GB</span></li></ul>
+          </li>
+          <li>
+            <p class="sc-w-say">Every entry shows its licence before you pull it. A model you may not use for work is not yours in the way you think.</p>
+            <ul class="sc-w-rows"><li>gemma4:e4b <span>Apache-2.0</span></li><li>nemotron-3.5-lightning:30b <span>OpenMDW-1.1 · commercial use allowed</span></li><li>lfm3:1.7b <span>LFM Open License v1.0 · commercial use under US$10M revenue</span></li></ul>
+          </li>
+          <li>
+            <p class="sc-w-say">Pick one for each job. A small model can write your memory while a bigger one does the talking.</p>
+            <dl class="sc-w-kv"><dt>Chat</dt><dd>gemma4:e4b</dd><dt>Memory-writing</dt><dd>qwen3.5:2b</dd><dt>Embeddings</dt><dd>embeddinggemma-2:270m</dd></dl>
+            <p class="sc-w-list">Buttons: <strong>Apply</strong> (pressed)</p>
+            <p class="sc-w-note">Sizes are the 4-bit download. Context length and your other programs take memory too.</p>
+          </li>
+        </ol>
+      </details>
+      <dl class="sc-facts">
+        <dt>Ships as</dt><dd>the starter shelf · <code>GET /api/model-shelf</code> · <code>sovereign doctor</code></dd>
+        <dt>The limit</dt><dd>The fit is arithmetic on download size and installed memory, not a benchmark. It tells you a model will load, not that it will be quick.</dd>
+        <dt>Try it</dt><dd><code>sovereign doctor</code></dd>
+      </dl>
+    </article>
+
+    <article class="sc-case" id="a-model-with-your-voice">
+      <p class="eyebrow">05 · Models · 0:20</p>
+      <h2 class="serif">Bake a model that talks the way you want</h2>
+      <p class="sc-hook">A base model, a system prompt and a few parameters, saved as a recipe you can rebuild anywhere.</p>
+      <div class="sc-player" data-case="a-model-with-your-voice"><p class="sc-fallback">This walkthrough is an animation and needs JavaScript. The same steps are written out just below.</p></div>
+      <details class="sc-written">
+        <summary>Read it instead: the four steps, written out</summary>
+        <ol>
+          <li>
+            <p class="sc-w-say">A model’s manner is configuration. Write it down once, as a recipe.</p>
+            <p class="sc-w-head">New recipe</p>
+            <dl class="sc-w-kv"><dt>Name</dt><dd>atlas-terse</dd><dt>Base</dt><dd>gemma3:1b</dd><dt>System prompt</dt><dd>Answer in one short sentence. No preamble.</dd><dt>temperature</dt><dd>0.2</dd></dl>
+            <p class="sc-w-list">Buttons: Save · <strong>Build</strong> (pressed)</p>
+          </li>
+          <li>
+            <p class="sc-w-say">Build it. Ollama wraps the recipe around weights you already have: nothing is trained, nothing is downloaded. Here it took three seconds.</p>
+            <pre><code>$ ollama list
+atlas-terse:latest      2399a9c5ff18    815 MB
+gemma3:1b               8648f39daa8f    815 MB
+llama3.1:latest         46e0c10c039e    4.9 GB</code></pre>
+          </li>
+          <li>
+            <p class="sc-w-say">Ask it anything. It answers the way you told it to, in every tool that talks to your Ollama.</p>
+            <p class="sc-w-you"><b>You:</b> Why is the sky blue?</p>
+            <p class="sc-w-ai"><b>It answers:</b> Sunlight is made of all colors, and blue light is scattered more by the atmosphere than other colors. <span>(ollama / atlas-terse · weights 2399a9c5ff18 · answered on this machine)</span></p>
+          </li>
+          <li>
+            <p class="sc-w-say">The recipe is part of your workspace. It leaves in the same export, so the model can be rebuilt on the next machine.</p>
+            <pre><code>$ sovereign verify atlas.json
+  ✓ memories: 26 rows
+  ✓ model_recipes: 1 rows
+Result: verified.</code></pre>
+          </li>
+        </ol>
+      </details>
+      <dl class="sc-facts">
+        <dt>Ships as</dt><dd>Model Studio · <code>POST /api/model-recipes</code> · recipes travel in every export</dd>
+        <dt>The limit</dt><dd>A recipe shapes how a model behaves. It does not teach it anything new: training on your own conversations is a separate, experimental feature.</dd>
+        <dt>Try it</dt><dd>Open Models → Model Studio → New recipe.</dd>
+      </dl>
+    </article>
+<!-- /showcase:cases -->
+
+    <div class="cta">
+      <h3 class="serif" style="margin-top:0">Every one of these is on your machine after one command.</h3>
+      <p>The trial boots the real product: your data, your models, your exit. No account.</p>
+      <p><a class="btn" href="/#install">Run it now</a> &nbsp; <a href="/command-center">or click through the interface first</a></p>
+    </div>
+  </div>
+</main>
+
+<footer class="shell-foot">
+  <div class="shell-in">
+    <div class="mark"><svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#d97757" d="M50 4 90 27v46L50 96 10 73V27z"/><path fill="#1b1a18" d="M34 29h34v10H45v7h18v10H45v7h23v10H34z"/></svg> SovereignAI</div>
+    <div class="cols">
+      <a href="/">Home</a>
+      <a href="/watch">Watch</a>
+      <a href="/showcase">Showcase</a>
+      <a href="/a-day">A day with it</a>
+      <a href="/command-center">Command center</a>
+      <a href="/playground">Playground</a>
+      <a href="/what-is-sovereign-ai">What is sovereign AI?</a>
+      <a href="/why">The thesis</a>
+      <a href="/sovereignty">Sovereignty ledger</a>
+      <a href="/blog">Blog</a>
+      <a href="/answers">Answers</a>
+      <a href="/three-questions">The three questions</a>
+      <a href="/faq">FAQ</a>
+      <a href="/#install">Run the trial</a>
+      <a href="/#access">GitHub</a>
+    </div>
+    <p>Own every layer you can. Rent nothing you can&#39;t walk away from. · SovereignAI by Unify Dynamics · fair-source licensed (FSL-1.1-MIT), MIT after two years.</p>
+    <p>This website counts visits with Vercel Web Analytics: the page, the referrer, a city-level location, the browser and the device type. No cookies, no cross-site tracking, and a visitor’s session is discarded after 24 hours. Your SovereignAI instance reports nothing to anyone, ever.</p>
+  </div>
+</footer>
+<script src="/showcase-cases.js"></script>
+<script src="/showcase.js"></script>
+</body>
+</html>

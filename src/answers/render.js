@@ -198,6 +198,7 @@ ${sources}
     <div class="cols">
       <a href="/">Home</a>
       <a href="/watch">Watch</a>
+      <a href="/showcase">Showcase</a>
       <a href="/a-day">A day with it</a>
       <a href="/command-center">Command center</a>
       <a href="/playground">Playground</a>

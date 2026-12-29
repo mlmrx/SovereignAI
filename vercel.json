@@ -94,6 +94,10 @@
       "destination": "/a-day.html"
     },
     {
+      "source": "/showcase",
+      "destination": "/showcase.html"
+    },
+    {
       "source": "/mind-field",
       "destination": "/xbrain.html"
     },

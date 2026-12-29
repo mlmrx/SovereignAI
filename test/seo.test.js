@@ -29,6 +29,7 @@ const CORE_PAGES = [
   ['playground.html', '/playground'],
   ['watch.html', '/watch'],
   ['a-day.html', '/a-day'],
+  ['showcase.html', '/showcase'],
   ['blog.html', '/blog'],
 ];
 // Blog posts are DERIVED from the filesystem rather than listed, because the

@@ -121,9 +121,13 @@ feature.
 
 ## Watch, touch, or own — all free, no account
 
-- **Watch**: https://mysovereign.ai/watch is a sixty-second sequence drawn live in
-  the browser (no video file), and https://mysovereign.ai/a-day replays six
-  scenes from one day of using it, each naming the shipped mechanism behind it.
+- **Watch**: https://mysovereign.ai/showcase shows what the product does, one use
+  case at a time: short walkthroughs animated in the browser (no video file),
+  each with the same steps written out as text, the real commands and printed
+  output, and the feature's limit stated. https://mysovereign.ai/watch is a
+  sixty-second sequence drawn live in the browser, and
+  https://mysovereign.ai/a-day replays six scenes from one day of using it,
+  each naming the shipped mechanism behind it.
 - **Touch**: https://mysovereign.ai/command-center is the product's own command center
   running clickably on an invented workspace (real interface files, scripted
   data), plus the playground below — the product's real interfaces on demo data.
