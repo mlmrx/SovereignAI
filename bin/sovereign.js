@@ -54,6 +54,15 @@ Commands:
                    Sweep imported conversations for durable memories using
                    your configured model (one model call per conversation;
                    idempotent — swept conversations are skipped unless --redo)
+  eval <suite.json> [--models a,b] [--persona name] [--runs N] [--json]
+                   Score models on your own questions against your own memory
+                   and documents. Answers are checked in code (no judge
+                   model); the report gives each pass rate with a Wilson 95%
+                   interval and, for two or more models, a paired exact sign
+                   test that says when a difference is not established.
+                   Writes nothing to the workspace. A provider that is not on
+                   this machine is refused unless you add --allow-remote.
+                   "sovereign eval init [file]" writes a starter suite to edit.
   byoc <action>    Deploy and manage instances on a Docker host you own,
                    over SSH ("sovereign byoc help" for details)
   help             Show this help
@@ -130,6 +139,11 @@ try {
     case 'import-email': {
       if (wantsHelp(args)) console.log(HELP);
       else await importEmailCommand(args);
+      break;
+    }
+    case 'eval': {
+      if (wantsHelp(args)) console.log(HELP);
+      else await evalCommand(args);
       break;
     }
     case 'byoc': {
@@ -402,6 +416,21 @@ async function runDistillation(store, config, { limit, redo = false } = {}) {
     console.log(`  ✓ [${done}/${conversations.length}] ${label} — ${facts.length ? `${facts.length} new memor${facts.length === 1 ? 'y' : 'ies'}` : 'nothing durable'}`);
   }
   console.log(`Done: ${added} new memor${added === 1 ? 'y' : 'ies'} distilled from ${done} conversation${done === 1 ? '' : 's'}. Review them in the Memory view.`);
+}
+
+/**
+ * The harness lives in src/eval/ so it can be tested without spawning a
+ * process; this only maps its usage errors onto the CLI's own, so a mistyped
+ * flag gets the same "Run sovereign help" hint as every other command.
+ */
+async function evalCommand(argv) {
+  const { runEvalCli, EvalUsageError } = await import('../src/eval/cli.js');
+  try {
+    await runEvalCli(rootDir, argv);
+  } catch (err) {
+    if (err instanceof EvalUsageError) throw new CliError(err.message);
+    throw err;
+  }
 }
 
 async function importEmailCommand(argv) {

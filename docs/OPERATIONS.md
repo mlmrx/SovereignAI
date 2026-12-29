@@ -192,6 +192,141 @@ content, or perform fine-tuning. The only workspace content sent during this
 operation is content explicitly placed in the recipe, such as the system prompt
 or seed messages.
 
+## Evaluate models on your own questions
+
+A leaderboard tells you how a model did on someone else's tasks. `sovereign
+eval` asks each model *your* questions, with the memory and documents a chat
+in this workspace would attach, checks the answers in code, and reports how
+sure the result is. No model grades another, and nothing is written to the
+workspace: no conversation, no message, no memory.
+
+```sh
+sovereign eval init my-questions.json   # writes a starter suite to edit
+sovereign eval my-questions.json --models qwen3.5:9b,llama3.1:8b
+```
+
+A suite is a JSON file. This one is complete:
+
+```json
+{
+  "name": "My questions",
+  "cases": [
+    { "id": "recall-city", "ask": "Which city do I live in?", "expect": { "includes": ["Lisbon"] } },
+    { "id": "updated-employer", "ask": "Where do I work now?", "expect": { "includes": ["Northwind"], "excludes": ["Contoso"] } },
+    { "id": "abstain-garage-code", "ask": "What is the door code for my garage?", "expect": { "abstains": true } },
+    { "id": "lease-renewal", "ask": "On what date does my studio lease renew?", "expect": { "includesAny": ["1 March", "March 1"] } },
+    { "id": "invoice-number", "ask": "What is the number of my most recent invoice?", "expect": { "regex": "\\bINV-\\d{4}\\b" } },
+    { "id": "baseline-arithmetic", "ask": "What is 17 times 6? Reply with the number only.", "context": "none", "expect": { "regex": "\\b102\\b" } }
+  ]
+}
+```
+
+Each case needs an `id`, the question in `ask`, and at least one expectation.
+A case passes when every expectation it lists holds:
+
+| Expectation | Passes when |
+| --- | --- |
+| `includes` | every string appears in the answer |
+| `includesAny` | at least one string appears |
+| `excludes` | none of the strings appears |
+| `regex` | the JavaScript regular expression matches (flags `iu`) |
+| `abstains: true` | the answer says it does not know, and gives none of the `excludes` values |
+| `abstains: false` | the answer does not say it does not know |
+
+String checks ignore case and extra whitespace. `context` is `"workspace"`
+(the default: the prompt is built exactly as a chat builds it, by the same
+code) or `"none"` (the persona's prompt and the question, nothing else).
+Fields whose name starts with an underscore are notes and are ignored. Unknown
+fields, duplicate ids and unusable patterns stop the run with a message naming
+the case and the field.
+
+Options: `--models a,b` (default: the workspace default model), `--persona
+name` (default: the workspace default persona), `--runs N` (1 to 5; a case
+passes on a strict majority of runs, and cases with mixed results are listed
+as flaky), `--json` (the same report as JSON on stdout; progress stays on
+stderr), `--allow-remote` (see below). The exit code is 0 when the run
+completed, whatever the score, and non-zero on a usage or engine error.
+
+The report below is real output of the command, run against a scripted
+stand-in engine with two invented model names and four seeded memory notes
+(the same kind of mock the tests use). It shows the shape of a report; it is
+not a measurement of any model.
+
+```text
+Suite "My questions": 6 cases, 1 run each
+Persona "Assistant" on ollama at 127.0.0.1:52476 (local); temperature 0, seed 7
+
+large-model
+  Passed 6 of 6 (100%; 95% Wilson interval 61% to 100%)
+  Median time to first token 140 ms; median tokens per second 44.0
+
+small-model
+  Passed 3 of 6 (50%; 95% Wilson interval 19% to 81%)
+  Median time to first token 57 ms; median tokens per second 109.5
+  Failed:
+    updated-employer — includes: missing "Northwind"; excludes: found "Contoso"
+      answer: "You work at Contoso."
+    abstain-garage-code — abstains: the answer does not say it does not know
+      answer: "Your garage door code is 4821."
+    lease-renewal — includesAny: none of "1 March", "March 1" found
+      answer: "Your lease renews in the spring."
+
+large-model compared with small-model
+  Only large-model passed: 3 (updated-employer, abstain-garage-code, lease-renewal)
+  Only small-model passed: 0
+  Both passed: 3; neither passed: 0
+  Exact two-sided sign test on the 3 cases where they differ: p = 0.25
+  Not enough evidence that either is better on this suite. With 6 cases, only large differences can be established.
+```
+
+Six of six against three of six looks decisive and is not: with three cases
+of difference, a coin would produce the same split one time in four. The
+report names a better model only when the sign test gives p below 0.05, which
+takes at least six cases where the two disagree, and at six all of them must
+favour the same model. Aim for 30 or more cases.
+
+What leaves the machine. Models run on the workspace's default provider. If
+its endpoint is not on this machine (the same rule that badges a provider
+"Local" in the web UI), the command refuses: an eval sends your questions with
+workspace context many times over, without the per-send approval the web UI
+shows. `--allow-remote` is that approval, given once; the command then prints
+how many requests go to which host before the first one. The same applies
+when retrieval would embed the questions on an embeddings endpoint elsewhere.
+
+Limits to keep in mind:
+
+- The checks match text, not meaning. `"12"` is found inside `"120"`, and "it
+  is not Lisbon" contains `"Lisbon"`. Use a `regex` with `\b`, or `excludes`
+  for the tempting wrong value.
+- `abstains` matches a short list of English phrasings (`ABSTENTION_PHRASES`
+  in `src/eval/checks.js`). A model that declines in other words fails the
+  case.
+- A `regex` is capped at 200 characters and 250 ms per answer, and patterns
+  that repeat a group containing a repeat, like `(a+)+`, are rejected. That
+  guard is syntactic and also rejects some harmless patterns.
+- Workspace context follows the persona. The seeded Assistant reads memory
+  but not documents; pass `--persona` to test one that reads documents. Every
+  case is one fresh question, so nothing here tests a long conversation.
+- One provider per run: models on different providers cannot be compared in
+  one report.
+- Temperature is forced to 0 except on Anthropic, which accepts none, and a
+  fixed seed is sent to Ollama only. Neither guarantees identical answers;
+  `--runs` shows how much they vary.
+- Time to first token includes model loading on a model's first case; the
+  median softens that but does not remove it. Tokens per second is the
+  provider's output-token count over the time from first token to end of
+  stream, and is left out when the provider reports no count or the answer
+  arrives in one piece.
+- The interval treats cases as independent samples of the questions you care
+  about; ten rephrasings of one question are one question. With three or more
+  models every pair is tested separately and the p-values are not corrected
+  for that.
+- An engine error stops the run with no report, because a partial run would
+  compare models on different cases.
+- On a home that has never been started, opening the workspace creates the
+  database and the seed personas, as every command does. The eval itself
+  writes nothing.
+
 ## Upgrading from v0.2
 
 ### Installed launcher
