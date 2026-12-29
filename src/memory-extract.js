@@ -2,6 +2,113 @@ import { getProvider, isLocalProviderEndpoint, providerEndpointHost } from './pr
 import { appendLedger } from './ledger.js';
 
 /**
+ * Memory that keeps time (ADR-28): the write path is extract, then reconcile.
+ *
+ *   1. One model call proposes facts (JSON under a schema on Ollama, "- fact"
+ *      lines everywhere else), each with an importance from 1 to 10.
+ *   2. Node drops what is not worth a model's attention: facts rated below
+ *      `memory.minImportance`, facts that open with a pronoun, and duplicates
+ *      of a current memory (token-set similarity — no model involved).
+ *   3. A fact that overlaps current memories goes to ONE more model call for
+ *      the whole batch, which answers add / none / replace N per fact. Node
+ *      validates that answer strictly: anything it cannot read means "add".
+ *   4. A replaced memory is superseded (kept, dated, never sent to a model
+ *      again) rather than left standing beside the fact that outdated it.
+ *
+ * Known limits, stated here because this is where they apply:
+ *   - Overlap is lexical. "Lives in Berlin" and "moved to Lisbon" share no
+ *     words, so they are never compared and both stay current; the dated,
+ *     oldest-first prompt (src/chat.js) is what tells the model which is newer.
+ *   - The reconcile verdict is a model's judgement. A wrong "replace" retires
+ *     a memory that was still true (it stays restorable in the Memory view
+ *     unless `memory.keepSuperseded` is off); a wrong "none" drops a new fact.
+ *     How often a contradiction is caught depends on the model: in manual
+ *     runs against a local Ollama, a 1B model answered "add" where an 8B
+ *     model answered "replace". A missed one leaves both notes current.
+ *   - A memory is dated by when it was recorded. A fact distilled from an old
+ *     imported conversation therefore carries the day it was distilled, not
+ *     the day it was said.
+ *   - Reconciling costs a second model call per exchange or conversation
+ *     whenever a proposed fact overlaps a current memory.
+ */
+
+const DEFAULT_MIN_IMPORTANCE = 3;
+const DUPLICATE_SIMILARITY = 0.8;
+const MAX_NEIGHBOURS = 8;
+const MIN_SHARED_TOKENS = 2;
+const FACT_MIN_CHARS = 8;
+const FACT_MAX_CHARS = 300;
+
+// Asked of Ollama only (its /api/chat `format` field); see providers/ollama.js.
+const FACTS_SCHEMA = {
+  type: 'object',
+  properties: {
+    facts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { fact: { type: 'string' }, importance: { type: 'integer' } },
+        required: ['fact', 'importance'],
+      },
+    },
+  },
+  required: ['facts'],
+};
+
+const DECISIONS_SCHEMA = {
+  type: 'object',
+  properties: {
+    decisions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          fact: { type: 'integer' },
+          action: { type: 'string', enum: ['add', 'none', 'replace'] },
+          target: { type: 'integer' },
+        },
+        required: ['fact', 'action'],
+      },
+    },
+  },
+  required: ['decisions'],
+};
+
+const FACT_RULES =
+  'Rules:\n' +
+  "- Record only what the USER stated or decided. Never record the assistant's suggestions, advice, or guesses.\n" +
+  '- Each fact must stand alone: name the person or thing it is about. Do not write "he", "she", "it", or "they" unless the same fact names who or what that is.\n' +
+  '- Write each fact as one complete sentence. Say each fact once: do not restate a fact in other words.\n' +
+  '- Rate each fact from 1 (trivia) to 10 (identity, health, safety, standing commitments).\n';
+
+const FACTS_AS_LINES =
+  'Output one fact per line, each starting with "- " and ending with its rating as "(importance N)". ' +
+  'If there is nothing durable, output exactly: NONE';
+
+const FACTS_AS_JSON =
+  'Answer with JSON only, in this shape: {"facts": [{"fact": "<one complete sentence>", "importance": <1 to 10>}]}. ' +
+  'If there is nothing durable, answer {"facts": []}.';
+
+const RECONCILE_SYSTEM =
+  'You keep the long-term memory of a personal AI consistent. Each NEW fact below is followed by a numbered list of ' +
+  'EXISTING memories that may be about the same thing. For each new fact choose exactly one action:\n' +
+  '- add: the new fact is new information.\n' +
+  '- none: the existing memories already say it.\n' +
+  '- replace: the new fact makes ONE existing memory out of date (same subject, with a newer or contradicting value). ' +
+  "Give that memory's number.\n" +
+  'If you are not sure, choose add.\n';
+
+// No placeholder and no worked example: a small model copies either one
+// back, and a copied example could read as a real decision.
+const DECISIONS_AS_LINES =
+  "Answer with one line per new fact and nothing else: the new fact's number, a colon, then the word add, none, or replace. " +
+  "After replace, write the existing memory's number.";
+
+const DECISIONS_AS_JSON =
+  'Answer with JSON only, in this shape: {"decisions": [{"fact": <new fact number>, "action": "add" | "none" | "replace", ' +
+  '"target": <existing memory number, only for replace>}]}.';
+
+/**
  * Auto memory extraction (opt-in): after a chat exchange, ask the model to
  * distill durable facts about the user and store them as memory notes.
  * Fire-and-forget — failures are silent, chat latency is never affected.
@@ -17,48 +124,30 @@ export async function autoExtractMemories({
 }) {
   const target = extractionTarget(config, { providerId, model });
   if (!target) return;
-  const { provider, cfg, model: effectiveModel } = target;
-  providerId = target.providerId;
 
-  const known = knownNotes(store.listMemories().slice(-30), 3000);
-  const existing = known.text;
   const system =
     'You maintain the long-term memory of a personal AI. From the exchange, extract at most 3 NEW durable facts ' +
     'worth remembering about the user: stable preferences, identity, projects, decisions, or corrections. ' +
-    'Ignore small talk, one-off questions, and anything already known. ' +
-    'Output one fact per line, each starting with "- ". If there is nothing durable, output exactly: NONE';
+    'Ignore small talk, one-off questions, and anything already known.\n' +
+    FACT_RULES;
+  const known = knownBlock(store, { items: 30, maxChars: 3000 });
   const prompt =
-    `Already known:\n${existing}\n\nExchange:\nUser: ${userMessage.slice(0, 2000)}\n` +
+    `Already known:\n${known.text}\n\nExchange:\nUser: ${userMessage.slice(0, 2000)}\n` +
     `Assistant: ${assistantReply.slice(0, 1500)}\n\nNew durable facts:`;
 
-  if (!target.local) {
-    recordRemoteExtract(store, { providerId, cfg, model: effectiveModel, system, prompt, conversationId, memoryIds: known.ids });
-  }
-  let out = '';
-  const stream = provider.chatStream({
-    cfg,
-    model: effectiveModel,
+  await extractAndReconcile({
+    store,
+    config,
+    writer: target,
     system,
-    messages: [{ role: 'user', content: prompt }],
-    maxTokens: 1024,
-    contextTokens: config.limits?.contextTokens,
+    prompt,
+    knownIds: known.ids,
+    maxFacts: 3,
+    origin: 'extracted',
+    sourceConversationId: conversationId,
+    // A live exchange is happening now: nothing in memory is newer than it.
+    live: true,
   });
-  for await (const part of stream) {
-    if (part.type === 'delta') out += part.text;
-  }
-
-  const facts = parseFactLines(out, 3);
-  const alreadyKnown = new Set(store.listMemories().map((m) => m.content.toLowerCase()));
-  for (const fact of facts) {
-    if (!alreadyKnown.has(fact.toLowerCase())) {
-      store.addMemory(fact, {
-        origin: 'extracted',
-        sourceConversationId: conversationId,
-        authorProvider: providerId,
-        authorModel: effectiveModel || null,
-      });
-    }
-  }
 }
 
 /**
@@ -113,8 +202,7 @@ export async function distillConversationMemories({
     throw new Error(`Provider "${providerId}" is not configured; configure it in Settings or pass a different provider`);
   }
   // Deliberate foreground operation → fail loudly, never silently downgrade.
-  const local = isLocalProviderEndpoint(providerId, cfg);
-  if (config.memory?.extractLocalOnly && !local) {
+  if (config.memory?.extractLocalOnly && !isLocalProviderEndpoint(providerId, cfg)) {
     throw new Error(
       `memory.extractLocalOnly is enabled and provider "${providerId}" is not a local endpoint — ` +
         'distillation writes long-term memory and is restricted to models running on hardware you control. ' +
@@ -125,66 +213,173 @@ export async function distillConversationMemories({
   const transcript = boundedTranscript(messages);
   if (!transcript) return [];
 
-  const knownBefore = knownNotes(store.listMemories().slice(-40), 4000);
-  const existing = knownBefore.text;
   const system =
     'You maintain the long-term memory of a personal AI. The user imported this conversation from another AI platform. ' +
     'Extract at most 5 NEW durable facts about the user worth remembering permanently: stable preferences, identity, ' +
     'projects, decisions, or corrections. Ignore small talk, one-off questions, assistant knowledge, and anything ' +
-    'already known. Output one fact per line, each starting with "- ". If there is nothing durable, output exactly: NONE';
-  const prompt = `Already known:\n${existing}\n\nImported conversation${conversation.title ? ` "${conversation.title.slice(0, 200)}"` : ''}:\n${transcript}\n\nNew durable facts:`;
+    'already known.\n' +
+    FACT_RULES;
+  const known = knownBlock(store, { items: 40, maxChars: 4000 });
+  const prompt = `Already known:\n${known.text}\n\nImported conversation${conversation.title ? ` "${conversation.title.slice(0, 200)}"` : ''}:\n${transcript}\n\nNew durable facts:`;
 
   const effectiveModel = model || (providerId === config.defaults.provider ? config.defaults.model : undefined);
-  if (!local) {
-    recordRemoteExtract(store, {
-      providerId,
-      cfg,
-      model: effectiveModel,
-      system,
-      prompt,
-      conversationId: conversation.id,
-      memoryIds: knownBefore.ids,
-    });
-  }
-  let out = '';
-  const stream = provider.chatStream({
-    cfg,
-    model: effectiveModel,
+  return extractAndReconcile({
+    store,
+    config,
+    writer: { providerId, provider, cfg, model: effectiveModel },
     system,
-    messages: [{ role: 'user', content: prompt }],
-    maxTokens: 1024,
-    contextTokens: config.limits?.contextTokens,
+    prompt,
+    knownIds: known.ids,
+    maxFacts: 5,
+    origin: 'distilled',
+    sourceConversationId: conversation.id,
+    // An imported conversation was said when it happened, not today.
+    live: false,
+    saidAt: conversation.updated_at ?? conversation.created_at,
     signal,
   });
-  for await (const part of stream) {
-    if (part.type === 'delta') out += part.text;
-  }
+}
 
-  const facts = parseFactLines(out, 5);
-  const known = new Set(store.listMemories().map((m) => m.content.toLowerCase()));
+/**
+ * The shared write path. Both model calls finish before anything is written,
+ * and every write lands in one transaction: a provider failure half-way
+ * leaves memory exactly as it was. Returns the facts that were added.
+ */
+async function extractAndReconcile({ store, config, writer, system, prompt, knownIds = [], maxFacts, origin, sourceConversationId, live, saidAt, signal }) {
+  const structured = writer.provider.id === 'ollama';
+  // What every model call on this path shares: the configured context window,
+  // and where to write the ledger line when the writer is not on this machine.
+  const call = { store, conversationId: sourceConversationId, contextTokens: config.limits?.contextTokens, signal };
+  const answer = await complete(writer, {
+    ...call,
+    system: `${system}${structured ? FACTS_AS_JSON : FACTS_AS_LINES}`,
+    prompt,
+    format: structured ? FACTS_SCHEMA : undefined,
+    // The "already known" notes quoted in the prompt.
+    memoryIds: knownIds,
+  });
+
+  const minImportance = config.memory?.minImportance ?? DEFAULT_MIN_IMPORTANCE;
+  const proposed = parseFacts(answer, { structured })
+    .filter((candidate) => standsAlone(candidate.fact))
+    // An unrated fact (importance null) is kept: no rating is not a low rating.
+    .filter((candidate) => candidate.importance === null || candidate.importance >= minImportance)
+    .slice(0, maxFacts);
+  if (!proposed.length) return [];
+
+  const active = store.listActiveMemories().map((memory) => ({ memory, tokens: tokenSet(memory.content) }));
+  const candidates = dropDuplicates(proposed, active);
+  if (!candidates.length) return [];
+
+  for (const candidate of candidates) candidate.neighbours = neighboursOf(candidate, active);
+  const contested = candidates.filter((candidate) => candidate.neighbours.length > 0);
+  const decisions = contested.length ? await reconcile(writer, contested, { structured, call }) : new Map();
+
+  const keepSuperseded = config.memory?.keepSuperseded ?? true;
   const added = [];
-  for (const fact of facts) {
-    if (known.has(fact.toLowerCase())) continue;
-    store.addMemory(fact, {
-      origin: 'distilled',
-      sourceConversationId: conversation.id,
-      authorProvider: providerId,
-      authorModel: effectiveModel || null,
-    });
-    known.add(fact.toLowerCase());
-    added.push(fact);
-  }
+  store.atomic(() => {
+    for (const candidate of candidates) {
+      const decision = decisions.get(candidate) ?? { action: 'add' };
+      if (decision.action === 'none') continue;
+      let outdated = null;
+      if (decision.action === 'replace') {
+        const verdict = replaceVerdict(store, decision.target, { live, saidAt });
+        if (verdict === 'older') continue;
+        if (verdict === 'replace') outdated = decision.target;
+      }
+      const memory = store.addMemory(candidate.fact, {
+        origin,
+        sourceConversationId,
+        authorProvider: writer.providerId,
+        authorModel: writer.model || null,
+        importance: candidate.importance,
+      });
+      if (outdated) {
+        // keepSuperseded off is the overwrite behaviour: the old note goes
+        // through the ordinary delete path, so secure_delete zeroes it.
+        if (keepSuperseded) store.supersedeMemory(outdated.id, memory.id);
+        else store.deleteMemory(outdated.id);
+      }
+      added.push(candidate.fact);
+    }
+  });
   return added;
 }
 
 /**
+ * Whether a model's "replace" may be carried out against `target`:
+ *   'replace' — retire the target in favour of the new fact;
+ *   'add'     — keep both (the new fact is added, the target stays current);
+ *   'older'   — the new fact is the stale one; it is not stored at all.
+ */
+function replaceVerdict(store, target, { live, saidAt }) {
+  // The model answered a moment ago; the person may have struck or restored
+  // something since. Read the row again inside the transaction.
+  const current = store.getMemory(target.id);
+  if (!current || current.valid_to !== null) return 'add';
+  // Trust rule: a machine-written fact never retires what the person typed
+  // ('manual'), nor a note recorded before provenance existed (NULL — it may
+  // well have been typed). Both stay current beside the new fact, and the
+  // person decides in the Memory view.
+  if (current.origin === 'manual' || current.origin === null) return 'add';
+  // A live exchange is the newest evidence there is. An imported
+  // conversation is not: it was said when the conversation happened, which
+  // may be years before the memory it seems to contradict. When either date
+  // cannot be read, nothing is retired and both notes stay current.
+  if (live) return 'replace';
+  const said = Date.parse(saidAt);
+  const held = Date.parse(statedAt(store, current));
+  if (!Number.isFinite(said) || !Number.isFinite(held)) return 'add';
+  return said >= held ? 'replace' : 'older';
+}
+
+/**
+ * When the thing a memory records was said, as far as the store can tell:
+ * the source conversation's last activity for a distilled memory whose
+ * conversation still exists, otherwise the day the memory was recorded.
+ */
+function statedAt(store, memory) {
+  if (memory.origin === 'distilled' && memory.source_conversation_id) {
+    const conversation = store.getConversation(memory.source_conversation_id);
+    if (conversation) return conversation.updated_at ?? conversation.created_at;
+  }
+  return memory.created_at;
+}
+
+async function complete(writer, { system, prompt, format, signal, contextTokens, store, conversationId, memoryIds = [] }) {
+  // Recorded as the request is handed to the provider, like a chat send: a
+  // call that then fails to connect is still on record as sent.
+  if (store && !isLocalProviderEndpoint(writer.providerId, writer.cfg)) {
+    recordRemoteExtract(store, { providerId: writer.providerId, cfg: writer.cfg, model: writer.model, system, prompt, conversationId, memoryIds });
+  }
+  let out = '';
+  const stream = writer.provider.chatStream({
+    cfg: writer.cfg,
+    model: writer.model,
+    system,
+    messages: [{ role: 'user', content: prompt }],
+    maxTokens: 1024,
+    contextTokens,
+    signal,
+    // Only Ollama is ever handed a schema; the other providers would ignore it.
+    ...(format ? { format } : {}),
+  });
+  for await (const part of stream) {
+    if (part.type === 'delta') out += part.text;
+  }
+  return out;
+}
+
+/**
  * The "already known" block of a memory-writing prompt, and the ids of the
- * memories whose text is in it. The block is cut at `maxChars`, so a memory
+ * memories whose text is in it. Current memories only: a superseded note is
+ * never shown to a model again. The block is cut at `maxChars`, so a memory
  * counts when any of its text made it in. Those ids go on the ledger line
  * for a remote extraction: a memory shown to a remote model as context has
  * been sent to that host, whichever feature sent it.
  */
-function knownNotes(memories, maxChars) {
+function knownBlock(store, { items, maxChars }) {
+  const memories = store.listActiveMemories({ limit: items });
   const ids = [];
   let offset = 0;
   for (const memory of memories) {
@@ -201,7 +396,8 @@ function knownNotes(memories, maxChars) {
  * the host, the model, the size of the prompt as it crosses the wire, and
  * the ids of the memories it quoted. Never the exchange or the notes
  * themselves. Local memory-writing is not recorded, for the reason local
- * chat is not.
+ * chat is not. Extraction and reconciliation are two calls, so a remote
+ * writer leaves up to two lines per exchange.
  */
 function recordRemoteExtract(store, { providerId, cfg, model, system, prompt, conversationId, memoryIds }) {
   const context = [{ role: 'system', content: system }, { role: 'user', content: prompt }];
@@ -215,12 +411,242 @@ function recordRemoteExtract(store, { providerId, cfg, model, system, prompt, co
   });
 }
 
-/** tolerate model quirks: "- fact" / "• fact" / "* fact" lines, stray NONE entries */
-function parseFactLines(text, max) {
-  return [...text.matchAll(/^\s*[-•*]\s+(.{8,300})$/gm)]
-    .map((m) => m[1].trim())
-    .filter((f) => !/^NONE\b/i.test(f))
-    .slice(0, max);
+/** Facts as { fact, importance | null }. JSON when it was asked for and is valid; "- fact" lines otherwise. */
+function parseFacts(text, { structured }) {
+  return (structured ? parseFactsJson(text) : null) ?? parseFactLines(text);
+}
+
+/**
+ * The schema-constrained answer, checked again in Node: a schema fixes the
+ * shape a model emits, not whether a server honoured it. Returns null (so
+ * the line parser gets its turn) when the text is not the JSON asked for.
+ */
+function parseFactsJson(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text.trim());
+  } catch {
+    return null;
+  }
+  if (!isObject(parsed) || !Array.isArray(parsed.facts)) return null;
+  const facts = [];
+  for (const item of parsed.facts) {
+    if (!isObject(item) || typeof item.fact !== 'string') return null;
+    const fact = item.fact.replace(/\s+/g, ' ').trim();
+    if (!validFactText(fact)) continue;
+    facts.push({ fact, importance: clampImportance(item.importance) });
+  }
+  return facts;
+}
+
+/** tolerate model quirks: "- fact" / "• fact" / "* fact" lines, stray NONE entries, an optional trailing "(importance N)" */
+function parseFactLines(text) {
+  const facts = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^\s*[-•*]\s+(.+)$/);
+    if (!match) continue;
+    let fact = match[1].trim();
+    let importance = null;
+    const rated = fact.match(/[\s\-–—:]*\(importance:?\s*(\d{1,3})(?:\s*\/\s*10)?\)\s*$/i);
+    if (rated) {
+      importance = clampImportance(Number(rated[1]));
+      fact = fact.slice(0, rated.index).trim();
+    }
+    if (validFactText(fact)) facts.push({ fact, importance });
+  }
+  return facts;
+}
+
+// Length, and at least three words: under a JSON schema a small model has
+// been seen to answer with labels ("Studio Rent", "The user") instead of
+// sentences, and a label is not a fact anyone can act on.
+function validFactText(fact) {
+  if (fact.length < FACT_MIN_CHARS || fact.length > FACT_MAX_CHARS || /^NONE\b/i.test(fact)) return false;
+  return fact.split(/\s+/).length >= 3;
+}
+
+/** 1 to 10, or null when the model gave no usable number (stored as unrated, never guessed). */
+function clampImportance(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.min(10, Math.max(1, Math.round(value)));
+}
+
+/**
+ * The prompt asks for facts that stand alone; a small model does not always
+ * comply ("He is interested in model trains."). A fact that OPENS with a
+ * third-person pronoun cannot have named its subject first, so it is dropped
+ * here. This catches only that opening position — a dangling pronoun later
+ * in a sentence is left to the prompt. "It" is not on the list: "It is
+ * important to the user that…" is a legitimate opening.
+ */
+function standsAlone(fact) {
+  return !/^(he|she|they|him|her|hers|his|them|their|theirs)\b/i.test(fact);
+}
+
+/**
+ * Word tokens for comparing two facts: lowercased runs of letters and digits,
+ * three characters or longer. Shorter tokens are kept only when they contain
+ * a digit — "Windows 10" and "Windows 11" must not read as the same fact, or
+ * a changed number would be discarded as a duplicate instead of superseding.
+ */
+function tokenSet(text) {
+  const tokens = new Set();
+  for (const [token] of String(text).toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)) {
+    if (token.length >= 3 || /\p{N}/u.test(token)) tokens.add(token);
+  }
+  return tokens;
+}
+
+// Words that say nothing about WHICH fact this is; two facts sharing only
+// these are not neighbours. English only — a limit of the overlap test.
+const TRIVIAL_TOKENS = new Set([
+  'the', 'and', 'for', 'are', 'was', 'were', 'has', 'have', 'had', 'that', 'this', 'with', 'from', 'into', 'not', 'but',
+  'user', 'users', 'their', 'they', 'them', 'his', 'her', 'him', 'she', 'its', 'you', 'your', 'who', 'what', 'when',
+  'where', 'which', 'will', 'would', 'can', 'could', 'should', 'about', 'than', 'then', 'also', 'any', 'all', 'some',
+  'more', 'most', 'very', 'been', 'being', 'does', 'did', 'every', 'each', 'other', 'over', 'out', 'now',
+]);
+
+function sharedCount(a, b, { skipTrivial = false } = {}) {
+  let shared = 0;
+  for (const token of a) {
+    if (b.has(token) && !(skipTrivial && TRIVIAL_TOKENS.has(token))) shared++;
+  }
+  return shared;
+}
+
+function jaccard(a, b) {
+  const shared = sharedCount(a, b);
+  const union = a.size + b.size - shared;
+  return union === 0 ? 0 : shared / union;
+}
+
+function addsNoToken(tokens, other) {
+  for (const token of tokens) if (!other.has(token)) return false;
+  return true;
+}
+
+/**
+ * Deterministic dedupe, before any model is asked: a candidate that says what
+ * a CURRENT memory already says (or what an earlier candidate in the same
+ * batch says) is dropped. Superseded memories are not consulted — a fact
+ * that comes back after being replaced is news again.
+ *
+ * "Says the same" is deliberately narrower than similarity alone. Two facts
+ * are duplicates when their token sets are at least 80% alike (Jaccard) AND
+ * the candidate brings no token the other lacks. Similarity by itself would
+ * discard "…favourite language is Zig" as a copy of "…favourite language is
+ * Rust" — one changed word in a long sentence scores above 0.8 — and a
+ * discarded candidate can never supersede anything. A near-copy that does
+ * carry a new word is left for the reconcile call to judge.
+ *
+ * Limit: this is bag-of-words. A candidate that only DROPS a word ("is
+ * allergic" after "is not allergic") still reads as a duplicate.
+ */
+function dropDuplicates(proposed, active) {
+  const kept = [];
+  for (const { fact, importance } of proposed) {
+    const tokens = tokenSet(fact);
+    const lower = fact.toLowerCase();
+    const repeats = (other, otherTokens) =>
+      other.toLowerCase() === lower ||
+      (jaccard(tokens, otherTokens) >= DUPLICATE_SIMILARITY && addsNoToken(tokens, otherTokens));
+    if (active.some((entry) => repeats(entry.memory.content, entry.tokens))) continue;
+    if (kept.some((earlier) => repeats(earlier.fact, earlier.tokens))) continue;
+    kept.push({ fact, importance, tokens });
+  }
+  return kept;
+}
+
+/** Up to eight current memories sharing at least two non-trivial tokens with the candidate, closest first. */
+function neighboursOf(candidate, active) {
+  return active
+    .map((entry, index) => ({ memory: entry.memory, index, shared: sharedCount(candidate.tokens, entry.tokens, { skipTrivial: true }) }))
+    .filter((entry) => entry.shared >= MIN_SHARED_TOKENS)
+    .sort((a, b) => b.shared - a.shared || b.index - a.index)
+    .slice(0, MAX_NEIGHBOURS)
+    .map((entry) => entry.memory);
+}
+
+/**
+ * One model call for every candidate that has neighbours. Returns a Map from
+ * candidate to { action: 'add' | 'none' } or { action: 'replace', target }.
+ * A candidate the answer does not cover, covers twice in different ways, or
+ * covers with an action or target that is not valid, is absent from the Map —
+ * and absent means "add". Doubt never destroys.
+ */
+async function reconcile(writer, contested, { structured, call }) {
+  const prompt = contested
+    .map((candidate, index) => {
+      const existing = candidate.neighbours.map((memory, n) => `${n + 1}. ${oneLine(memory.content)}`).join('\n');
+      return `New fact ${index + 1}: ${candidate.fact}\nExisting memories for new fact ${index + 1}:\n${existing}`;
+    })
+    .join('\n\n');
+  const answer = await complete(writer, {
+    ...call,
+    system: `${RECONCILE_SYSTEM}${structured ? DECISIONS_AS_JSON : DECISIONS_AS_LINES}`,
+    prompt,
+    format: structured ? DECISIONS_SCHEMA : undefined,
+    // Every neighbour is quoted in full, so each has been shown to the writer.
+    memoryIds: [...new Set(contested.flatMap((candidate) => candidate.neighbours.map((memory) => memory.id)))],
+  });
+
+  const raw = (structured ? parseDecisionsJson(answer) : null) ?? parseDecisionLines(answer);
+  const decisions = new Map();
+  const ambiguous = new Set();
+  for (const { fact, action, target } of raw) {
+    const candidate = Number.isInteger(fact) ? contested[fact - 1] : undefined;
+    if (!candidate || ambiguous.has(candidate)) continue;
+    let decision = null;
+    if (action === 'add' || action === 'none') decision = { action };
+    else if (action === 'replace' && Number.isInteger(target) && candidate.neighbours[target - 1]) {
+      decision = { action, target: candidate.neighbours[target - 1] };
+    }
+    if (!decision) continue;
+    const earlier = decisions.get(candidate);
+    if (earlier && (earlier.action !== decision.action || earlier.target !== decision.target)) {
+      decisions.delete(candidate);
+      ambiguous.add(candidate);
+      continue;
+    }
+    decisions.set(candidate, decision);
+  }
+  return decisions;
+}
+
+function parseDecisionsJson(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text.trim());
+  } catch {
+    return null;
+  }
+  if (!isObject(parsed) || !Array.isArray(parsed.decisions)) return null;
+  return parsed.decisions
+    .filter(isObject)
+    .map((item) => ({ fact: item.fact, action: typeof item.action === 'string' ? item.action.toLowerCase() : null, target: item.target }));
+}
+
+/** "1: add" / "2: none" / "3: replace 2" — one per line; a line in any other form is not a decision. */
+function parseDecisionLines(text) {
+  const decisions = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^\s*(?:new\s+fact\s+)?#?(\d{1,3})\s*[:.)-]\s*(add|none|replace)(?:\s+(?:memory\s+)?#?(\d{1,3}))?\s*\.?\s*$/i);
+    if (!match) continue;
+    decisions.push({
+      fact: Number(match[1]),
+      action: match[2].toLowerCase(),
+      target: match[3] === undefined ? undefined : Number(match[3]),
+    });
+  }
+  return decisions;
+}
+
+function oneLine(text) {
+  return String(text).replace(/\s+/g, ' ').trim().slice(0, FACT_MAX_CHARS);
+}
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 /**

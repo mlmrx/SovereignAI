@@ -95,7 +95,8 @@ export async function previewChatRequest({ store, config, body }) {
     model: request.model,
     parts: {
       system: request.system,
-      memories: request.memories.map((m) => ({ id: m.id, content: m.content })),
+      // `date` is the day prefix each note carries in the system prompt above.
+      memories: request.memories.map((m) => ({ id: m.id, content: m.content, date: m.date })),
       sources: request.sources.map((s) => ({
         documentId: s.documentId,
         title: s.document,
@@ -395,13 +396,16 @@ async function buildSystemPrompt({ store, config, persona, query }) {
   let memories = [];
 
   if (persona.use_memory) {
-    const selected = selectMemories(store.listRecentMemories?.(1000) ?? store.listMemories(), query);
+    // Current memories only: a superseded note is kept on disk for the record
+    // and never reaches a model (ADR-28). At most the 1000 most recent are
+    // considered, so a very large store is ranked from its newest thousand.
+    const selected = selectMemories(store.listActiveMemories({ limit: 1000 }), query);
     if (selected.length > 0) {
-      parts.push('Relevant long-term notes the user asked you to remember:\n' + selected.map((m) => `- ${m.content}`).join('\n'));
+      parts.push(MEMORY_BLOCK_HEADER + selected.map(memoryLine).join('\n'));
       // Reported to clients so recall can be shown truthfully: these notes
       // were actually placed in the prompt for this turn. The stream carries
       // the excerpt; the outgoing preview shows the whole note (`content`).
-      memories = selected.map((m) => ({ id: m.id, excerpt: String(m.content).slice(0, 300), content: String(m.content) }));
+      memories = selected.map((m) => ({ id: m.id, excerpt: String(m.content).slice(0, 300), content: String(m.content), date: noteDate(m) }));
     }
   }
 
@@ -426,40 +430,87 @@ async function buildSystemPrompt({ store, config, persona, query }) {
   return { system: parts.join('\n\n---\n\n'), sources, memories };
 }
 
-/** Rank memory notes by query overlap, then recency, within a hard prompt budget. */
+// The one place the model is told how to read time in its notes: when a
+// stale value sits beside the current one, the date and the order are what
+// let it pick the current one.
+const MEMORY_BLOCK_HEADER =
+  'Relevant long-term notes the user asked you to remember. ' +
+  'They are listed oldest first, each with the date it was recorded; a later note is newer and wins when two disagree:\n';
+
+// What each note costs beyond its own text: "- [2026-03-12] " and a newline.
+const NOTE_LINE_OVERHEAD = 16;
+
+/** The day a note was recorded (created_at, UTC) as YYYY-MM-DD, or null when the stored value is not a readable date. */
+function noteDate(memory) {
+  const time = Date.parse(memory.created_at);
+  return Number.isFinite(time) ? new Date(time).toISOString().slice(0, 10) : null;
+}
+
+// A note whose date cannot be read is sent without one rather than with a made-up day.
+function memoryLine(memory) {
+  const date = noteDate(memory);
+  return date ? `- [${date}] ${memory.content}` : `- ${memory.content}`;
+}
+
+/**
+ * Choose the memory notes for one turn, within a hard prompt budget, and
+ * return them oldest first (the order they were given in).
+ *
+ * Only current memories are eligible: anything with a valid_to is dropped
+ * here as well as in the store query, so no caller can leak a superseded note.
+ * When every current note fits the budget, all of them go — a small store is
+ * better sent whole than retrieved from. Otherwise notes are ranked by
+ * query-term overlap, then importance (unrated counts as 5), then recency,
+ * and the budget is filled in that order; the last note taken may be cut to
+ * fit. `maxChars` counts each note's text plus its "- [date] " prefix.
+ */
 export function selectMemories(
   memories,
   query,
-  { maxChars = 6000, maxItems = 24, maxTerms = 128, maxCandidates = 1000 } = {}
+  { maxChars = 6000, maxItems = 200, maxTerms = 128, maxCandidates = 1000 } = {}
 ) {
   // Both chat input and imported memory can be large. Retrieval must stay
   // predictably bounded because it runs on the single Node event loop before
   // provider streaming begins.
+  const current = memories.filter((memory) => memory.valid_to === undefined || memory.valid_to === null);
+  const firstCandidate = Math.max(0, current.length - maxCandidates);
+  const candidates = current
+    .slice(firstCandidate)
+    .map((memory, candidateIndex) => ({
+      memory,
+      index: firstCandidate + candidateIndex,
+      content: String(memory.content ?? '').slice(0, Math.max(maxChars, 2000)),
+    }))
+    .filter((entry) => entry.content);
+
+  const wholeStore = candidates.reduce((sum, entry) => sum + entry.content.length + NOTE_LINE_OVERHEAD, 0);
+  if (firstCandidate === 0 && candidates.length <= maxItems && wholeStore <= maxChars) {
+    return candidates.map((entry) => ({ ...entry.memory, content: entry.content }));
+  }
+
   const terms = new Set();
   for (const match of String(query).toLowerCase().matchAll(/[\p{L}\p{N}_-]{3,}/gu)) {
     terms.add(match[0]);
     if (terms.size >= maxTerms) break;
   }
-  const firstCandidate = Math.max(0, memories.length - maxCandidates);
-  const candidates = memories.slice(firstCandidate);
-  const ranked = candidates.map((memory, candidateIndex) => {
-    const content = String(memory.content ?? '').slice(0, Math.max(maxChars, 2000));
-    const lower = content.toLowerCase();
+  const ranked = candidates.map((entry) => {
+    const lower = entry.content.toLowerCase();
     let score = 0;
     for (const term of terms) if (lower.includes(term)) score++;
-    return { memory, index: firstCandidate + candidateIndex, score, content };
+    return { ...entry, score, importance: Number.isInteger(entry.memory.importance) ? entry.memory.importance : 5 };
   });
-  ranked.sort((a, b) => b.score - a.score || b.index - a.index);
+  ranked.sort((a, b) => b.score - a.score || b.importance - a.importance || b.index - a.index);
 
   const selected = [];
   let used = 0;
   for (const entry of ranked) {
-    if (!entry.content || selected.length >= maxItems) continue;
-    const remaining = maxChars - used;
+    if (selected.length >= maxItems) break;
+    const remaining = maxChars - used - NOTE_LINE_OVERHEAD;
     if (remaining <= 0) break;
     const content = entry.content.slice(0, remaining);
-    selected.push({ ...entry.memory, content });
-    used += content.length + 2;
+    selected.push({ ...entry, content });
+    used += content.length + NOTE_LINE_OVERHEAD;
   }
-  return selected;
+  // Ranking decides WHAT is sent; time decides the order it is read in.
+  return selected.sort((a, b) => a.index - b.index).map((entry) => ({ ...entry.memory, content: entry.content }));
 }

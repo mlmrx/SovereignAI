@@ -244,6 +244,9 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
   });
 
   // ---- memories ----
+  // Everything, current and superseded: the owner sees the whole record
+  // (valid_to / superseded_by say which is which). Only current memories are
+  // ever placed in a prompt.
   route('GET', '/api/memories', async () => store.listMemories());
   route('POST', '/api/memories', async ({ body }) => {
     const content = typeof body.content === 'string' ? body.content.trim() : '';
@@ -264,6 +267,14 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
   route('DELETE', '/api/memories/:id', async ({ params }) => {
     store.deleteMemory(params.id);
     return { ok: true };
+  });
+  // Make a superseded memory current again. The note that replaced it is not
+  // touched, so afterwards both are current and both are sent.
+  route('POST', '/api/memories/:id/restore', async ({ params }) => {
+    const memory = store.getMemory(params.id);
+    if (!memory) throw new HttpError(404, 'Memory not found');
+    if (memory.valid_to === null) throw new HttpError(409, 'This memory is current; only a superseded memory can be restored');
+    return store.restoreMemory(params.id);
   });
 
   // ---- knowledge base ----
@@ -1131,9 +1142,11 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
   // server can actually know — no fabricated "connection status" for MCP or
   // extension surfaces, which connect through their own processes.
   route('GET', '/api/mind', async () => {
+    // Counts and the ledger describe what the AI knows now; memories kept
+    // after being superseded are counted on their own (`superseded`).
     const memories = store.memoryOriginCounts();
     const recent = store
-      .listRecentMemories(12)
+      .listActiveMemories({ limit: 12 })
       .reverse()
       .map((memory) => {
         const conversation = memory.source_conversation_id ? store.getConversation(memory.source_conversation_id) : null;
@@ -1143,6 +1156,7 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
           created_at: memory.created_at,
           updated_at: memory.updated_at,
           origin: memory.origin,
+          importance: memory.importance,
           author: memory.author_provider ? { provider: memory.author_provider, model: memory.author_model } : null,
           source: memory.source_conversation_id
             ? { conversationId: memory.source_conversation_id, title: conversation?.title ?? null, deleted: !conversation }

@@ -146,6 +146,12 @@ test('the preview is the request: byte-identical context, nothing written, host 
     assert.deepEqual(Object.keys(manifest.parts), ['system', 'memories', 'sources', 'history', 'message']);
     assert.equal(manifest.parts.memories.length, 1);
     assert.match(manifest.parts.memories[0].content, /Windows 11/);
+    // Notes leave dated (ADR-28): the declaration shows the date each one is sent with.
+    assert.match(manifest.parts.memories[0].date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(
+      manifest.parts.system.includes(`- [${manifest.parts.memories[0].date}] The user ships on Windows 11 and tests on WSL before every release.`),
+      'the dated line in the system prompt is the line the memory part declares'
+    );
     assert.equal(manifest.parts.sources.length, 1);
     assert.equal(manifest.parts.sources[0].documentId, document.id);
     assert.equal(manifest.parts.sources[0].title, 'launch-notes.md');

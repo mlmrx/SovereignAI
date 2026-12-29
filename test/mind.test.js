@@ -79,6 +79,7 @@ test('GET /api/mind reports provenance counts, receipts, and import state honest
       { manual: mind.memories.manual, extracted: mind.memories.extracted, distilled: mind.memories.distilled, untracked: mind.memories.untracked, total: mind.memories.total },
       { manual: 1, extracted: 1, distilled: 1, untracked: 1, total: 4 }
     );
+    assert.equal(mind.memories.superseded, 0, 'superseded memories are counted on their own, never inside the totals');
     const extracted = mind.memories.recent.find((m) => m.origin === 'extracted');
     assert.equal(extracted.source.title, 'Setup talk');
     assert.equal(extracted.source.deleted, false);

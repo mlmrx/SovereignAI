@@ -126,7 +126,7 @@ strings. Ids are opaque strings unique within their table.
   digest and for rows predating tracking — unknown, never guessed.
 
 ### memories
-`id, content, created_at, origin (null), source_conversation_id (null), updated_at (null), author_provider (null), author_model (null)`
+`id, content, created_at, origin (null), source_conversation_id (null), updated_at (null), author_provider (null), author_model (null), valid_to (null), superseded_by (null), importance (null)`
 
 - `origin` — how the memory entered the system: `"manual"` (recorded by the
   owner), `"extracted"` (auto-extracted from a live chat), `"distilled"`
@@ -139,6 +139,26 @@ strings. Ids are opaque strings unique within their table.
 - `author_provider` / `author_model` — which model wrote a machine-authored
   memory (`extracted`/`distilled` origins). `null` on manual rows (the author
   is the human) and on rows predating tracking.
+- `valid_to` — when the memory stopped being current because a newer fact
+  replaced it; `null` = still current. A memory is current from `created_at`
+  until `valid_to`; there is no separate valid-from field. A superseded memory
+  is kept for the record and is never placed in a prompt.
+- `superseded_by` — the `id` of the memory that replaced this one. A pointer,
+  not a live foreign key: the replacement may since have been deleted (then
+  this is `null` while `valid_to` stays set) or be absent from the archive.
+  Importers MUST refuse a row that sets `superseded_by` without `valid_to`,
+  or that names itself.
+- `importance` — an integer from 1 (trivia) to 10 (identity, health, safety,
+  standing commitments), as rated by the model that wrote the memory; `null`
+  = unrated (every manual memory, and every row predating the field). It is a
+  model's opinion, recorded as data — never backfilled, never guessed.
+
+Archives written before these three fields existed omit them; importers MUST
+read their absence as `null`, so every such memory imports as current and
+unrated. The reverse does not hold, and it is a real limit: a SovereignAI
+older than these fields ignores them on import, so a superseded memory in a
+newer archive arrives there as a current one. If you write an importer, a row
+with a non-null `valid_to` is history, not a fact to act on.
 
 ### life_records
 `id, kind (receipt|subscription|renewal|booking), merchant, amount (null), currency (null), occurred_at (null), renews_at (null), confidence (high|medium), source_platform, external_id (null), subject, sender, excerpt, created_at`

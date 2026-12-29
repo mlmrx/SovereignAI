@@ -37,13 +37,20 @@ export const ollama = {
    * (from OLLAMA_CONTEXT_LENGTH, the model's own parameter, or a default its
    * documentation ties to available VRAM). Chat and memory-writing calls pass
    * the same configured value, so one model is never asked for two windows.
+   *
+   * `format` (optional) is a JSON schema object: Ollama constrains the reply to
+   * JSON matching it (the top-level `format` field of /api/chat — structured
+   * outputs, added in Ollama 0.5). An older Ollama may refuse the request, and
+   * the constraint covers shape, not meaning — callers still validate what
+   * comes back.
    */
-  async *chatStream({ cfg, model, system, messages, temperature, seed, maxTokens = 32000, contextTokens = 0, signal }) {
+  async *chatStream({ cfg, model, system, messages, temperature, seed, maxTokens = 32000, contextTokens = 0, signal, format }) {
     const body = {
       model,
       stream: true,
       messages: [...(system ? [{ role: 'system', content: system }] : []), ...messages],
     };
+    if (format) body.format = format;
     body.options = { num_predict: maxTokens };
     if (contextTokens > 0) body.options.num_ctx = contextTokens;
     if (temperature !== null && temperature !== undefined) body.options.temperature = temperature;

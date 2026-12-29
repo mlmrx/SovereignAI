@@ -14,7 +14,9 @@
  */
 
 export function buildPortfolio(store, config, version) {
-  const memories = store.listMemories();
+  // Current memories only: the portfolio is what another tool should believe
+  // about the owner today. Superseded notes stay in `sovereign export`.
+  const memories = store.listActiveMemories();
   const personas = store.listPersonas();
   const documents = store.listDocuments();
   const generatedAt = new Date().toISOString();
