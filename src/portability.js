@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { appendLedger } from './ledger.js';
 
 /**
  * The portable export envelope: what `sovereign export` writes, `sovereign
@@ -36,6 +37,17 @@ export function buildExport(store, version) {
 }
 
 /**
+ * The ledger line for an export (ADR-30): that one was made, whether it was
+ * encrypted, how many rows of each table left, and the archive digest. The
+ * archive cannot contain this line, since the digest it names is computed
+ * over the archive; the line lives in the ledger that stays behind.
+ */
+export function recordExport(store, envelope, { encrypted }) {
+  const tables = Object.fromEntries(Object.entries(envelope.manifest.tables).map(([name, table]) => [name, table.rows]));
+  appendLedger(store, 'export', { encrypted, tables, digest: envelope.manifest.sha256 });
+}
+
+/**
  * Per-table digest of the canonical JSON serialization. JSON.parse preserves
  * the key order this process wrote, so hashing `JSON.stringify(rows)` of the
  * in-memory value gives the same digest on export and on re-parse — no
@@ -63,8 +75,10 @@ export function buildManifest(data) {
 
 /**
  * Check a parsed export against its own manifest.
- * Returns { status: 'verified' | 'mismatch' | 'absent', mismatches }.
+ * Returns { status: 'verified' | 'mismatch' | 'absent', mismatches, digest? }.
  * A missing manifest is not an error — exports predating v0.5 have none.
+ * `digest` is the archive digest as recomputed from the data, present
+ * whenever it was computed, so an importer need not hash the archive twice.
  */
 export function verifyExportManifest(parsed) {
   if (!parsed || typeof parsed !== 'object' || !parsed.data || typeof parsed.data !== 'object') {
@@ -93,7 +107,7 @@ export function verifyExportManifest(parsed) {
   if (typeof manifest.sha256 === 'string' && manifest.sha256 !== actual.sha256 && !mismatches.length) {
     mismatches.push({ table: '(archive)', detail: 'archive digest does not match its tables' });
   }
-  return { status: mismatches.length ? 'mismatch' : 'verified', mismatches };
+  return { status: mismatches.length ? 'mismatch' : 'verified', mismatches, digest: actual.sha256 };
 }
 
 // ---- Encrypted archives (user-held passphrase) ----

@@ -1460,6 +1460,9 @@ textarea { resize: vertical; line-height: 1.5; }
 .mind-distill-feed li, .arrival-feed li { line-height: 1.45; overflow-wrap: anywhere; }
 .mind-distill-feed .quiet, .arrival-feed .quiet { color: var(--muted); }
 #mind-distill-btn { margin-top: 12px; }
+.mind-activity .mind-ledger-list { margin-top: 10px; }
+.mind-activity-result { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text-soft); font-size: 12px; overflow-wrap: anywhere; }
+.mind-activity-result.broken { border-color: var(--danger); color: var(--text); }
 
 /* Arrival: import → distill → reveal */
 .arrival { position: fixed; z-index: 110; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(25,24,23,.9); backdrop-filter: blur(12px); }

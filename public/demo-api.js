@@ -109,6 +109,7 @@
       embeddings: { provider: 'ollama', model: 'nomic-embed-text' },
       memory: { autoExtract: true, extractLocalOnly: true, extractionModel: 'gemma4:e4b' },
       privacy: { outgoingPreview: 'ask', outgoingPreviewTrusted: [] },
+      ledger: { enabled: true },
       training: { enabled: false, baseUrl: 'http://127.0.0.1:7331', authToken: '', allowRemote: false, allowInsecurePrivateNetwork: false },
       limits: { historyChars: 24_000, ragChunks: 6, maxTokens: 32_000 },
       trustedExtensionOrigins: [], setupComplete: true,
@@ -203,6 +204,83 @@
       sparseFit: { applies: true, largest: { base: 'google/gemma-4-26B-A4B-it', paramsB: 25.2, activeParamsB: 3.8 }, reasoning: 'Sparse (MoE) models change the ceiling: with FreeToken, this machine’s 32 GB of RAM can hold the experts of google/gemma-4-26B-A4B-it (25.2B total) while the 8 GB GPU runs the ~3.8B active set. See the frontier tier on the starter shelf.' },
     },
   });
+
+  /* ---------------- the activity ledger ----------------
+     A short chain in the shapes the server returns. The acts are invented
+     like the rest of this workspace, but the chain is real: each hash is
+     computed here, in the visitor's browser, by the server's own rule
+     (SHA-256 of prev_hash, seq, at, kind and the canonical JSON, joined by
+     newlines), so Verify recomputes something rather than reciting "ok".
+     Every `data` object below is written with its keys already sorted,
+     which is what makes JSON.stringify the canonical form here. */
+  const LEDGER_ACTS = [
+    [ago(31), 'memory.add', { authorModel: 'gemma4:e4b', authorProvider: 'ollama', id: 'm-2', origin: 'extracted' }],
+    [ago(22, 2), 'remote.send', { bytes: 2890, conversationId: 'c-4', documentIds: ['d-1'], host: 'api.anthropic.com', memoryIds: ['m-4', 'm-9'], model: 'claude-sonnet-5', provider: 'anthropic' }],
+    [ago(12), 'document.add', { chunks: 55, id: 'd-4' }],
+    [ago(6, 3), 'remote.send', { bytes: 721, conversationId: 'c-5', documentIds: [], host: 'api.anthropic.com', memoryIds: ['m-4', 'm-9'], model: 'claude-sonnet-5', provider: 'anthropic' }],
+    [ago(4), 'memory.edit', { id: 'm-5' }],
+    [ago(3), 'config.change', { keys: ['memory.extractLocalOnly'] }],
+    [ago(2), 'memory.strike', { id: 'm-9', sentTo: [{ host: 'api.anthropic.com', lastAt: ago(6, 3), times: 2 }] }],
+    [ago(1), 'ledger.checkpoint', { hash: '', seq: 7 }],
+  ];
+
+  async function sha256Hex(text) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  let ledgerRows = null;
+  async function ledgerChain() {
+    if (ledgerRows) return ledgerRows;
+    const rows = [];
+    let prev = '0'.repeat(64);
+    for (const [at, kind, fields] of LEDGER_ACTS) {
+      const seq = rows.length + 1;
+      // The checkpoint names the entry it signed, so its hash is only known here.
+      const data = JSON.stringify(kind === 'ledger.checkpoint' ? { ...fields, hash: rows[fields.seq - 1].hash } : fields);
+      const hash = await sha256Hex(`${prev}\n${seq}\n${at}\n${kind}\n${data}`);
+      rows.push({ seq, at, kind, data, prev_hash: prev, hash });
+      prev = hash;
+    }
+    ledgerRows = rows;
+    return rows;
+  }
+
+  async function verifyLedgerChain() {
+    const rows = await ledgerChain();
+    let prev = '0'.repeat(64);
+    for (const row of rows) {
+      const hash = await sha256Hex(`${row.prev_hash}\n${row.seq}\n${row.at}\n${row.kind}\n${row.data}`);
+      if (row.prev_hash !== prev || hash !== row.hash) {
+        return { ok: false, entries: rows.length, head: { seq: rows.length, hash: rows[rows.length - 1].hash }, brokenAt: row.seq, reason: `entry ${row.seq} was changed after it was written` };
+      }
+      prev = row.hash;
+    }
+    return { ok: true, entries: rows.length, head: { seq: rows.length, hash: prev } };
+  }
+
+  async function ledgerListing(url) {
+    const rows = await ledgerChain();
+    const params = new URL(url, location.href).searchParams;
+    const kind = params.get('kind');
+    const limit = Math.min(Number(params.get('limit')) || 50, 500);
+    const entries = rows.filter((row) => !kind || row.kind === kind).reverse().slice(0, limit)
+      .map((row) => ({ ...row, data: JSON.parse(row.data) }));
+    return { enabled: true, head: { seq: rows.length, hash: rows[rows.length - 1].hash }, entries };
+  }
+
+  /* Where a memory has been, from the remote sends above that name it. */
+  async function memoryTrail(id) {
+    const hosts = new Map();
+    for (const row of await ledgerChain()) {
+      const data = JSON.parse(row.data);
+      if (row.kind !== 'remote.send' || !data.memoryIds.includes(id)) continue;
+      const seen = hosts.get(data.host);
+      if (seen) { seen.times++; seen.lastAt = row.at; }
+      else hosts.set(data.host, { host: data.host, times: 1, firstAt: row.at, lastAt: row.at });
+    }
+    return { sentTo: [...hosts.values()] };
+  }
 
   /* ---------------- scripted answers ---------------- */
   const ANSWERS = [
@@ -322,6 +400,10 @@
     if (path === '/api/chat/preview' && method === 'POST') return json(previewManifest(body));
 
     if (method === 'GET') {
+      if (path === '/api/ledger') return json(await ledgerListing(url));
+      if (path === '/api/ledger/verify') return json(await verifyLedgerChain());
+      const trail = path.match(/^\/api\/memories\/(.+)\/trail$/);
+      if (trail) return json(await memoryTrail(decodeURIComponent(trail[1])));
       const table = FIXTURES();
       if (table[path]) return json(table[path]);
       const conversation = path.match(/^\/api\/conversations\/(.+)$/);

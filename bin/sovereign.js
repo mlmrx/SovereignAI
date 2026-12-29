@@ -37,6 +37,16 @@ Commands:
                    encrypted archives after asking for the passphrase)
   verify <file>    Check an export archive against its own manifest without
                    importing anything
+  audit [show] [--limit N] [--kind k] [--json]
+                   Print the activity ledger, newest last: the hash-chained
+                   record of acts (remote sends, strikes, imports, exports,
+                   setting changes) — ids, hosts, and sizes, never content
+  audit verify [--checkpoint file]
+                   Recompute the whole chain; with a checkpoint, also check
+                   its signature and that the ledger still holds that entry
+  audit checkpoint [file]
+                   Write a signed checkpoint of the ledger's newest entry, to
+                   keep somewhere that is not this machine
   portfolio [file] Write the Personal Context Portfolio — memories (with
                    provenance), personas, and knowledge inventory as one
                    markdown document you can paste into any AI tool
@@ -115,6 +125,11 @@ try {
     case 'verify': {
       if (wantsHelp(args)) console.log(HELP);
       else await verifyCommand(singlePathArg('verify', args, { required: true }));
+      break;
+    }
+    case 'audit': {
+      if (wantsHelp(args)) console.log(HELP);
+      else await auditCommand(args);
       break;
     }
     case 'portfolio': {
@@ -227,7 +242,7 @@ function init() {
 
 async function exportData(file, { encrypt = false } = {}) {
   const { createApp } = await import('../src/server.js');
-  const { buildExport, encryptExport } = await import('../src/portability.js');
+  const { buildExport, encryptExport, recordExport } = await import('../src/portability.js');
   const { store } = createApp(rootDir);
   try {
     const out = buildExport(store, VERSION);
@@ -243,6 +258,7 @@ async function exportData(file, { encrypt = false } = {}) {
     } catch (err) {
       if (err.code !== 'EPERM' && err.code !== 'ENOSYS') throw err;
     }
+    recordExport(store, out, { encrypted: encrypt });
     const tables = Object.values(out.manifest.tables).reduce((sum, table) => sum + table.rows, 0);
     console.log(`Exported ${tables} rows to ${target}${encrypt ? ' (encrypted: aes-256-gcm, scrypt-derived key)' : ''}`);
     console.log(`Archive digest sha256:${out.manifest.sha256}`);
@@ -289,8 +305,14 @@ async function importData(file) {
   try {
     const counts = store.importAll(parsed.data, {
       replacePersonas: shouldReplaceSeedPersonas(store, parsed.data),
+      digest: verification.digest,
     });
     console.log('Imported:', counts);
+    if (counts.ledger) {
+      console.log(
+        `The archive's activity ledger (${counts.ledger} entr${counts.ledger === 1 ? 'y' : 'ies'}) was filed beside this workspace's own, not merged into it: two histories cannot be one chain.`
+      );
+    }
   } finally {
     store.close();
   }
@@ -318,6 +340,134 @@ async function verifyCommand(file) {
     console.log('Result: FAILED verification.');
     process.exitCode = 1;
   }
+}
+
+/**
+ * The activity ledger from the terminal (ADR-30): read it, check it, and
+ * sign a checkpoint to keep elsewhere. Options are parsed before the
+ * database is opened, so a mistyped flag touches nothing.
+ */
+async function auditCommand(argv) {
+  const named = argv[0] !== undefined && !argv[0].startsWith('--');
+  const action = named ? argv[0] : 'show';
+  const rest = named ? argv.slice(1) : argv;
+  if (!['show', 'verify', 'checkpoint'].includes(action)) {
+    throw new CliError(`Unknown audit action: ${action} (expected show, verify, or checkpoint)`);
+  }
+  const ledger = await import('../src/ledger.js');
+  const run =
+    action === 'show'
+      ? auditShow.bind(null, parseAuditShowFlags(rest, ledger.LEDGER_KINDS))
+      : action === 'verify'
+        ? auditVerify.bind(null, parseAuditVerifyFlags(rest))
+        : auditCheckpoint.bind(null, singlePathArg('audit checkpoint', rest, { required: false }));
+  const { openDb } = await import('../src/db.js');
+  const config = loadConfig(rootDir);
+  const store = openDb(path.join(rootDir, 'data'));
+  store.ledgerEnabled = config.ledger.enabled;
+  try {
+    run({ store, config, ledger });
+  } finally {
+    store.close();
+  }
+}
+
+function parseAuditShowFlags(argv, kinds) {
+  const flags = { limit: 50, json: false };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--json') flags.json = true;
+    else if (arg === '--limit') {
+      const value = argv[++i];
+      if (!/^\d+$/.test(value ?? '') || Number(value) < 1) throw new CliError('--limit requires a positive integer');
+      flags.limit = Number(value);
+    } else if (arg === '--kind') {
+      const value = argv[++i];
+      if (!kinds.has(value)) throw new CliError(`--kind requires one of: ${[...kinds].join(', ')}`);
+      flags.kind = value;
+    } else throw new CliError(`Unknown audit option: ${arg}`);
+  }
+  return flags;
+}
+
+function parseAuditVerifyFlags(argv) {
+  const flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] !== '--checkpoint') throw new CliError(`Unknown audit verify option: ${argv[i]}`);
+    const value = argv[++i];
+    if (value === undefined || value.startsWith('--')) throw new CliError('--checkpoint requires a file');
+    if (!fs.existsSync(value)) throw new CliError(`File not found: ${value}`);
+    setOnce(flags, 'checkpoint', value);
+  }
+  return flags;
+}
+
+function auditShow({ limit, kind, json }, { store, config, ledger }) {
+  // On stderr, so --json output stays one parseable entry per line.
+  if (!config.ledger.enabled) console.error('The ledger is off (ledger.enabled is false): nothing new is being recorded.');
+  const entries = ledger.listLedger(store, { limit, kind, newestFirst: false });
+  if (json) {
+    for (const entry of entries) console.log(JSON.stringify(entry));
+    return;
+  }
+  if (!entries.length) {
+    console.log(kind ? `No "${kind}" entries recorded.` : 'Nothing recorded yet.');
+    return;
+  }
+  for (const entry of entries) {
+    console.log(`#${entry.seq}  ${entry.at}  ${entry.kind}  ${ledger.canonicalJson(entry.data)}  ${entry.hash.slice(0, 12)}`);
+  }
+}
+
+function auditVerify({ checkpoint: checkpointFile }, { store, ledger }) {
+  const chain = ledger.verifyLedger(store);
+  let failed = !chain.ok;
+  console.log(`Activity ledger: ${chain.entries} entr${chain.entries === 1 ? 'y' : 'ies'}, head #${chain.head.seq} sha256:${chain.head.hash}`);
+  console.log(
+    chain.ok
+      ? '  ✓ chain intact: every entry follows from the one before it'
+      : `  ✗ chain broken at entry #${chain.brokenAt}: ${chain.reason}`
+  );
+  for (const parked of ledger.verifyImportedLedgers(store)) {
+    const label = `imported ledger ${parked.digest.slice(0, 12)}: ${parked.entries} entr${parked.entries === 1 ? 'y' : 'ies'}`;
+    console.log(parked.ok ? `  ✓ ${label}, chain intact` : `  ✗ ${label}, broken at entry #${parked.brokenAt}: ${parked.reason}`);
+    if (!parked.ok) failed = true;
+  }
+  if (checkpointFile) {
+    let parsed = null;
+    try {
+      parsed = JSON.parse(fs.readFileSync(checkpointFile, 'utf8'));
+    } catch {
+      // Reported below as "not a checkpoint", in the same place as every other refusal.
+    }
+    const result = ledger.verifyCheckpoint(store, parsed, { home: rootDir });
+    if (result.signatureValid && result.signedBy !== 'other') {
+      const whose = result.signedBy === 'workspace' ? "this workspace's key" : 'this home holds no signing key to compare it with';
+      console.log(`  ✓ checkpoint signature valid: key ${ledger.keyFingerprint(parsed.publicKey)} (${whose})`);
+    }
+    if (result.entryMatches && (chain.ok || chain.brokenAt > parsed.seq)) {
+      console.log(`  ✓ entry #${parsed.seq} still has the hash signed on ${oneLine(parsed.at)} for "${oneLine(parsed.origin)}"`);
+    }
+    if (!result.ok && result.reason !== chain.reason) console.log(`  ✗ checkpoint: ${result.reason}`);
+    if (!result.ok) failed = true;
+  } else if (!failed) {
+    console.log('  No checkpoint given: this shows the record agrees with itself, nothing more.');
+    console.log('  Make one with "sovereign audit checkpoint" and check against it with --checkpoint.');
+  }
+  console.log(failed ? 'Result: FAILED verification.' : 'Result: verified.');
+  console.log(`Limit: ${ledger.LEDGER_LIMIT}`);
+  if (failed) process.exitCode = 1;
+}
+
+function auditCheckpoint(file, { store, config, ledger }) {
+  const checkpoint = ledger.createCheckpoint(store, { home: rootDir, origin: config.name });
+  const target = path.resolve(file ?? `sovereign-ledger-checkpoint-${checkpoint.seq}.json`);
+  fs.writeFileSync(target, JSON.stringify(checkpoint, null, 2) + '\n');
+  console.log(`Checkpoint of entry #${checkpoint.seq} (sha256:${checkpoint.hash}) written to ${target}`);
+  console.log(`Signed with key ${ledger.keyFingerprint(checkpoint.publicKey)}; its private half is ${path.join(rootDir, 'ledger-signing.key')}`);
+  console.log(
+    'Keep a copy of this file somewhere that is not this machine: it is the one thing "sovereign audit verify --checkpoint" can check the ledger against that this machine cannot rewrite.'
+  );
 }
 
 async function portfolioCommand(file) {

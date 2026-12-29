@@ -174,6 +174,17 @@
           <p class="mind-note">Detected by pattern matching over exports you imported — no model calls, bodies never stored. Heuristics can be wrong: every record keeps the evidence it was built from. Verify before acting.</p>
         </section>
 
+        <section class="panel mind-activity" aria-labelledby="mind-activity-title">
+          <div class="panel-head-row">
+            <h2 id="mind-activity-title">Activity ledger</h2>
+            <button class="btn small ghost" id="mind-activity-verify" type="button">Verify</button>
+          </div>
+          <p id="mind-activity-head" class="mind-note"></p>
+          <p id="mind-activity-result" class="mind-activity-result" role="status" aria-live="polite" hidden></p>
+          <ol id="mind-activity-list" class="mind-ledger-list"></ol>
+          <p class="mind-note">A record of acts, never of content: which host, how many bytes, which memories went along, what was struck. Sends to a local model are not recorded. Its hash chain proves the record was not edited after a checkpoint you keep somewhere else (<code>sovereign audit checkpoint</code>); without an outside copy, anyone who can write the database file can rebuild the whole chain, so it shows integrity, not completeness.</p>
+        </section>
+
         <section class="panel mind-everywhere" aria-labelledby="mind-everywhere-title">
           <h2 id="mind-everywhere-title">Where this mind can go</h2>
           <p class="mind-note">Own every layer you can — each of these surfaces reads the same memory you see here, and none of them can keep it from you.</p>

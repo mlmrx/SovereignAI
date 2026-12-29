@@ -41,15 +41,19 @@ Format names are versioned independently of the app: this page describes
     "training_projects": [],
     "training_examples": [],
     "training_datasets": [],
-    "training_runs": []
+    "training_runs": [],
+    "ledger": [],
+    "ledger_imported": []
   }
 }
 ```
 
 - `sovereignai` — version of the app that wrote the archive.
 - `format` — envelope identifier; bump suffix on breaking change.
-- `data` — one array of row objects per table. All twelve keys are optional on
-  import; present tables are validated and upserted by `id`.
+- `data` — one array of row objects per table. All fourteen keys are optional
+  on import; present tables are validated and upserted by `id`. The two
+  ledger sections are the exception: their rows are filed, never upserted
+  (see [ledger](#ledger)).
 - Exports written before v0.5 have no `format` or `manifest` key; importers
   MUST accept their absence.
 
@@ -160,6 +164,80 @@ The fine-tuning lineage tables; see `docs/FINE_TUNING.md`. Notable:
 `training_examples.provenance` (JSON string) and `content_hash` (SHA-256) —
 the same provenance-and-integrity discipline this format applies to memory.
 
+### ledger
+`seq, at, kind, data (JSON string), prev_hash, hash`
+
+The activity ledger: an append-only, hash-chained record of **acts**, never
+content. An entry holds ids, hosts, sizes, model names, and counts — no
+message text, memory text, document name, file path, search term, or key.
+
+- `seq` — position in the chain, starting at 1, with no gaps.
+- `at` — ISO-8601 timestamp of the act.
+- `kind` — what happened; see the list below.
+- `data` — the details as a **string** of canonical JSON: object keys sorted
+  at every depth, no whitespace between tokens. It is a string, not an
+  object, so that the bytes each hash was computed over survive a round trip
+  through any JSON parser.
+- `prev_hash` — the `hash` of the entry before it; 64 zeros for entry 1.
+- `hash` — lowercase hex of
+  `SHA-256(prev_hash + "\n" + seq + "\n" + at + "\n" + kind + "\n" + data)`
+  over UTF-8 bytes, with `seq` in decimal and `data` exactly as the string in
+  this file.
+
+To verify a chain without SovereignAI: walk the rows in `seq` order, check
+that `seq` counts up from 1, that each `prev_hash` equals the previous row's
+`hash`, and that recomputing the formula gives each row's `hash`.
+
+Kinds and their `data`:
+
+| kind | data |
+| --- | --- |
+| `remote.send` | `provider, host, model, bytes, conversationId, memoryIds[], documentIds[]` — a chat turn handed to a non-local provider. `bytes` is the UTF-8 length of the outgoing message array as JSON. |
+| `remote.extract` | `provider, host, model, bytes, conversationId, memoryIds[]` — memory-writing that ran on a non-local provider; `memoryIds` are the memories it was shown as already known. |
+| `memory.add` | `id, origin, authorProvider, authorModel` |
+| `memory.edit` | `id` |
+| `memory.strike` | `id, sentTo[]` of `{ host, times, lastAt }` — where the memory had been sent before it was struck, as far as recorded. |
+| `document.add` | `id, chunks` |
+| `document.delete` | `id` |
+| `conversation.delete` | `id` |
+| `chat.import` | `platform, conversations` |
+| `export` | `encrypted, tables, digest` — `tables` maps table name to row count; `digest` is the archive digest. |
+| `import` | `digest, tables` — `digest` is `null` when it could not be computed. |
+| `config.change` | `keys[]` — dotted names of the settings that changed, never their values. |
+| `ledger.checkpoint` | `seq, hash` — the entry a signed checkpoint was made of. |
+
+Calls to a local model are not recorded, by design.
+
+What a chain proves, and what it does not: it proves the record was not
+edited **after a checkpoint the owner holds somewhere else**
+(`sovereign audit checkpoint`). Without an outside copy, anyone who can write
+the database file — or this archive, if they also rebuild its manifest — can
+rebuild the whole chain and it will verify. It shows integrity, not
+completeness.
+
+An export cannot contain the `export` entry that records it: that entry
+names the archive digest, which is computed over the archive. The entry
+stays in the ledger of the workspace that made the export.
+
+**On import**, the rows of `ledger` are **not** added to the importing
+workspace's own ledger. Two histories cannot be one chain, so they are
+stored unchanged in `ledger_imported` under the archive digest, and the
+importing workspace's ledger gains one `import` entry. Row shapes are
+validated; a chain that no longer hashes is still imported, and reported by
+`sovereign audit verify`. An archive with no `ledger` key (written before the
+ledger existed) imports as before.
+
+### ledger_imported
+`archive_digest, seq, at, kind, data (JSON string), prev_hash, hash, imported_at`
+
+Ledgers this workspace received through earlier imports, each a complete
+chain of its own under the `archive_digest` (the `manifest.sha256`, as
+recomputed from the data, of the archive that carried it). The other fields
+are as in [ledger](#ledger). Read-only: rows are never changed after they are
+filed, and importing the same archive again files nothing new. On import,
+these rows keep their own `archive_digest`, so a workspace that has moved
+more than once still carries each earlier history separately.
+
 ## What is deliberately NOT exported
 
 Runtime configuration and secrets: provider URLs and API keys, trainer
@@ -167,10 +245,17 @@ endpoints, bearer tokens. A backup must be movable without silently copying
 credentials or redirecting a restored instance at an old endpoint. Configure
 these again after restore.
 
+The ledger's signing key (`ledger-signing.key` in the SovereignAI home) is
+not exported either. A checkpoint is a statement about one workspace's
+chain; a restored workspace starts a chain of its own and signs with a key
+of its own.
+
 ## Related surfaces
 
 - `sovereign verify <file>` — check an archive against its manifest without
   importing.
+- `sovereign audit verify [--checkpoint file]` — recompute the live ledger's
+  chain, and every imported one, in place.
 - `sovereign portfolio` — NOT this format: a human-readable markdown
   distillation (memories with provenance, personas, knowledge inventory)
   made for pasting into other tools, not for restore.

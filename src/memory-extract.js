@@ -1,4 +1,5 @@
-import { getProvider, isLocalProviderEndpoint } from './providers/index.js';
+import { getProvider, isLocalProviderEndpoint, providerEndpointHost } from './providers/index.js';
+import { appendLedger } from './ledger.js';
 
 /**
  * Auto memory extraction (opt-in): after a chat exchange, ask the model to
@@ -19,7 +20,8 @@ export async function autoExtractMemories({
   const { provider, cfg, model: effectiveModel } = target;
   providerId = target.providerId;
 
-  const existing = store.listMemories().slice(-30).map((m) => `- ${m.content}`).join('\n').slice(0, 3000) || '(none)';
+  const known = knownNotes(store.listMemories().slice(-30), 3000);
+  const existing = known.text;
   const system =
     'You maintain the long-term memory of a personal AI. From the exchange, extract at most 3 NEW durable facts ' +
     'worth remembering about the user: stable preferences, identity, projects, decisions, or corrections. ' +
@@ -29,6 +31,9 @@ export async function autoExtractMemories({
     `Already known:\n${existing}\n\nExchange:\nUser: ${userMessage.slice(0, 2000)}\n` +
     `Assistant: ${assistantReply.slice(0, 1500)}\n\nNew durable facts:`;
 
+  if (!target.local) {
+    recordRemoteExtract(store, { providerId, cfg, model: effectiveModel, system, prompt, conversationId, memoryIds: known.ids });
+  }
   let out = '';
   const stream = provider.chatStream({
     cfg,
@@ -42,9 +47,9 @@ export async function autoExtractMemories({
   }
 
   const facts = parseFactLines(out, 3);
-  const known = new Set(store.listMemories().map((m) => m.content.toLowerCase()));
+  const alreadyKnown = new Set(store.listMemories().map((m) => m.content.toLowerCase()));
   for (const fact of facts) {
-    if (!known.has(fact.toLowerCase())) {
+    if (!alreadyKnown.has(fact.toLowerCase())) {
       store.addMemory(fact, {
         origin: 'extracted',
         sourceConversationId: conversationId,
@@ -107,7 +112,8 @@ export async function distillConversationMemories({
     throw new Error(`Provider "${providerId}" is not configured; configure it in Settings or pass a different provider`);
   }
   // Deliberate foreground operation → fail loudly, never silently downgrade.
-  if (config.memory?.extractLocalOnly && !isLocalProviderEndpoint(providerId, cfg)) {
+  const local = isLocalProviderEndpoint(providerId, cfg);
+  if (config.memory?.extractLocalOnly && !local) {
     throw new Error(
       `memory.extractLocalOnly is enabled and provider "${providerId}" is not a local endpoint — ` +
         'distillation writes long-term memory and is restricted to models running on hardware you control. ' +
@@ -118,7 +124,8 @@ export async function distillConversationMemories({
   const transcript = boundedTranscript(messages);
   if (!transcript) return [];
 
-  const existing = store.listMemories().slice(-40).map((m) => `- ${m.content}`).join('\n').slice(0, 4000) || '(none)';
+  const knownBefore = knownNotes(store.listMemories().slice(-40), 4000);
+  const existing = knownBefore.text;
   const system =
     'You maintain the long-term memory of a personal AI. The user imported this conversation from another AI platform. ' +
     'Extract at most 5 NEW durable facts about the user worth remembering permanently: stable preferences, identity, ' +
@@ -127,6 +134,17 @@ export async function distillConversationMemories({
   const prompt = `Already known:\n${existing}\n\nImported conversation${conversation.title ? ` "${conversation.title.slice(0, 200)}"` : ''}:\n${transcript}\n\nNew durable facts:`;
 
   const effectiveModel = model || (providerId === config.defaults.provider ? config.defaults.model : undefined);
+  if (!local) {
+    recordRemoteExtract(store, {
+      providerId,
+      cfg,
+      model: effectiveModel,
+      system,
+      prompt,
+      conversationId: conversation.id,
+      memoryIds: knownBefore.ids,
+    });
+  }
   let out = '';
   const stream = provider.chatStream({
     cfg,
@@ -155,6 +173,44 @@ export async function distillConversationMemories({
     added.push(fact);
   }
   return added;
+}
+
+/**
+ * The "already known" block of a memory-writing prompt, and the ids of the
+ * memories whose text is in it. The block is cut at `maxChars`, so a memory
+ * counts when any of its text made it in. Those ids go on the ledger line
+ * for a remote extraction: a memory shown to a remote model as context has
+ * been sent to that host, whichever feature sent it.
+ */
+function knownNotes(memories, maxChars) {
+  const ids = [];
+  let offset = 0;
+  for (const memory of memories) {
+    // "- " precedes the text, so its first character sits two past the line start.
+    if (offset + 2 >= maxChars) break;
+    ids.push(memory.id);
+    offset += memory.content.length + 3;
+  }
+  return { text: memories.map((m) => `- ${m.content}`).join('\n').slice(0, maxChars) || '(none)', ids };
+}
+
+/**
+ * The ledger line for memory-writing that ran on a remote provider (ADR-30):
+ * the host, the model, the size of the prompt as it crosses the wire, and
+ * the ids of the memories it quoted. Never the exchange or the notes
+ * themselves. Local memory-writing is not recorded, for the reason local
+ * chat is not.
+ */
+function recordRemoteExtract(store, { providerId, cfg, model, system, prompt, conversationId, memoryIds }) {
+  const context = [{ role: 'system', content: system }, { role: 'user', content: prompt }];
+  appendLedger(store, 'remote.extract', {
+    provider: providerId,
+    host: providerEndpointHost(cfg),
+    model: model || null,
+    bytes: Buffer.byteLength(JSON.stringify(context), 'utf8'),
+    conversationId,
+    memoryIds,
+  });
 }
 
 /** tolerate model quirks: "- fact" / "• fact" / "* fact" lines, stray NONE entries */

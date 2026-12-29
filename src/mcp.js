@@ -76,6 +76,10 @@ const TOOLS = [
 export async function runMcpServer(rootDir) {
   const config = loadConfig(rootDir);
   const store = openDb(path.join(rootDir, 'data'));
+  // What this bridge does on the person's behalf (a memory added, a document
+  // saved, a turn sent to a remote provider) goes on the same ledger as the
+  // web UI's, through the same Store methods and handleChat.
+  store.ledgerEnabled = config.ledger.enabled;
   seedPersonas(store);
   console.error(`SovereignAI MCP server v${VERSION} ready (data: ${path.join(rootDir, 'data')})`);
 
