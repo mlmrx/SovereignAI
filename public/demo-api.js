@@ -110,7 +110,7 @@
       memory: { autoExtract: true, extractLocalOnly: true, extractionModel: 'gemma4:e4b' },
       privacy: { outgoingPreview: 'ask', outgoingPreviewTrusted: [] },
       training: { enabled: false, baseUrl: 'http://127.0.0.1:7331', authToken: '', allowRemote: false, allowInsecurePrivateNetwork: false },
-      limits: { historyChars: 24_000, ragChunks: 6, maxTokens: 32_000 },
+      limits: { historyChars: 24_000, ragChunks: 6, maxTokens: 32_000, contextTokens: 0 },
       trustedExtensionOrigins: [], setupComplete: true,
     },
     '/api/mind': {

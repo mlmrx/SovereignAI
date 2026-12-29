@@ -622,6 +622,8 @@
                 <legend><span class="provider-mark">O</span><span><strong>Ollama</strong><small>Local or remote · follows the Base URL</small></span><label class="switch"><input type="checkbox" id="cfg-ollama-enabled" /><span></span><em>Enabled</em></label></legend>
                 <label>Base URL<input id="cfg-ollama-url" inputmode="url" placeholder="http://localhost:11434" /></label>
                 <p class="field-note">A loopback URL can stay fully local. Prompts and selected context are sent to whatever endpoint this Base URL identifies.</p>
+                <label>Context window (tokens)<input id="cfg-context-tokens" type="number" inputmode="numeric" min="0" max="1048576" step="1" placeholder="Empty: Ollama decides" /></label>
+                <p class="field-note">A larger window uses more RAM or VRAM; one too small makes Ollama silently drop older turns and then the start of the prompt, which is where memory notes are. Empty leaves the choice to Ollama; otherwise 2048 to 1048576.</p>
               </fieldset>
               <fieldset class="provider-card local-card">
                 <legend><span class="provider-mark">FT</span><span><strong>FreeToken</strong><small>Local MoE engine · follows the Base URL</small></span><label class="switch"><input type="checkbox" id="cfg-freetoken-enabled" /><span></span><em>Enabled</em></label></legend>

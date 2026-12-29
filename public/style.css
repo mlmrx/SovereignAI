@@ -470,6 +470,9 @@ textarea { resize: vertical; line-height: 1.5; }
 .message-tool:hover { background: var(--surface); color: var(--text-soft); }
 .message-tool .icon { width: 12px; height: 12px; }
 .message-meta { color: var(--muted); font: 10px var(--mono); }
+/* A fact about this one answer that the person should not have to hover to see. */
+.message-notice { margin: 8px 0 0; padding: 6px 0 6px 12px; border-left: 2px solid var(--accent-border); color: var(--text-soft); font-size: 12px; line-height: 1.5; }
+.message-notice .text-btn { padding: 0; color: var(--accent-bright); font-size: inherit; }
 /* Model reasoning: relayed live, never stored. Muted, collapsible, kept apart from the answer. No animation. */
 .message-reasoning { margin: 0 0 10px; padding: 4px 0 4px 12px; border-left: 2px solid var(--border-strong); color: var(--muted); font-size: .9em; }
 .message-reasoning summary { cursor: pointer; list-style: none; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }

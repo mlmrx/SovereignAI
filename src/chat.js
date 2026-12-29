@@ -170,6 +170,7 @@ export async function handleChat({ store, config, body, sse, signal }) {
       messages: request.messages,
       temperature: request.temperature,
       maxTokens: config.limits.maxTokens,
+      contextTokens: config.limits.contextTokens,
       signal,
     });
     for await (const part of stream) {
@@ -204,6 +205,7 @@ export async function handleChat({ store, config, body, sse, signal }) {
 
   await digestPromise; // resolved or null by now; never throws
   const saved = persistAssistant();
+  const cut = contextCut(request, usage);
   sse.send('done', {
     conversationId: conversation.id,
     messageId: saved?.id ?? null,
@@ -211,6 +213,8 @@ export async function handleChat({ store, config, body, sse, signal }) {
     stopReason,
     modelDigest,
     reasoningChars,
+    // Present only when the engine read far less than was sent (see contextCut).
+    ...(cut ? { contextCut: cut } : {}),
   });
   sse.end();
 
@@ -242,6 +246,48 @@ export async function handleChat({ store, config, body, sse, signal }) {
     store.touchConversation(conversation.id);
     return saved;
   }
+}
+
+/**
+ * Did the engine read much less than this turn sent? Ollama's documentation
+ * does not say what it does with a chat prompt longer than its context
+ * window. Its source does (server/prompt.go and llm/llama_server.go, read on
+ * 2026-12-28, and free to change): no error by default; the oldest turns are
+ * dropped first, and when the system prompt and the newest message still do
+ * not fit, tokens are discarded from near the start of the prompt, which is
+ * where this product puts the instructions, memory notes and document
+ * excerpts. The only trace is the prompt token count in the engine's final
+ * message, so that is what is compared: `{ sentApprox, engineCounted }` when
+ * the engine counted less than 60% of the estimate of what was sent,
+ * otherwise null.
+ *
+ * Built to stay silent rather than be wrong:
+ * - Only when the engine also reported how many prompt tokens came from its
+ *   cache (`usage.cached_input_tokens`, which only the Ollama provider sets).
+ *   Ollama added that field in September 2026 ("Report cached prompt tokens",
+ *   #17943) and from then on documents prompt_eval_count as the tokens in the
+ *   prompt, cache hits included. Some earlier 0.30 builds counted only the
+ *   tokens evaluated again (fixed in #16428), so on an engine without the
+ *   field a small number on a follow-up turn can mean "cached", not "cut" —
+ *   and limiting the check to a conversation's first turn would not help,
+ *   because the instructions at the start of every prompt are cached across
+ *   conversations too.
+ * - Only above 2,000 estimated tokens, where a cut is plausible at all.
+ * - The estimate is characters / 4, the same rule as the outgoing preview. It
+ *   is not a tokenizer: text that packs more than about 6.7 characters into a
+ *   token on average (long runs of spaces or of one repeated character) could
+ *   trip this without any cut. Hence "about" and "may" in what the UI says.
+ * - Not seen at all: a cut smaller than 40%, any provider other than Ollama,
+ *   and an engine too old to report the cached count.
+ */
+export function contextCut(request, usage) {
+  const engineCounted = usage?.input_tokens;
+  const cached = usage?.cached_input_tokens;
+  if (!Number.isInteger(engineCounted) || engineCounted <= 0) return null;
+  if (!Number.isInteger(cached) || cached < 0 || cached > engineCounted) return null;
+  const sentApprox = outgoingTotals(request).approxTokens;
+  if (sentApprox <= 2000 || engineCounted >= sentApprox * 0.6) return null;
+  return { sentApprox, engineCounted };
 }
 
 // The receipt carries the sizes, not the message count (that is the preview's).
