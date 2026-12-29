@@ -32,6 +32,11 @@ test('estimateModelFit reports the quant and a human reasoning string', () => {
   const fit = estimateModelFit({ totalMemoryBytes: 16 * GB, endpointLocal: true });
   assert.equal(fit.quant, 'Q4_K_M');
   assert.equal(fit.label, '~14B at Q4_K_M');
+  // The number is the largest size the budget holds. The shelf calls that
+  // tight, so the sentence may not call it comfortable.
+  assert.match(fit.reasoning, /up to about 14B at Q4_K_M/);
+  assert.match(fit.reasoning, /the ceiling, not the comfortable size/);
+  assert.doesNotMatch(fit.reasoning, /comfortable for a/);
   assert.equal(fit.totalMemoryGB, 16);
   assert.match(fit.reasoning, /16 GB/);
   assert.match(fit.reasoning, /14B/);

@@ -13,6 +13,12 @@
 <meta property="og:url" content="https://mysovereign.ai/answers/best-small-local-model-for-your-machine" />
 <meta property="og:site_name" content="SovereignAI" />
 <meta property="article:published_time" content="2026-09-01" />
+<meta property="article:modified_time" content="2026-12-28" />
+<meta property="og:image" content="https://mysovereign.ai/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Sovereign AI. You own every layer. Runs on your machine, remembers with receipts, proves you can leave." />
+<meta name="twitter:image" content="https://mysovereign.ai/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="What is the best small local model to run on my own machine?" />
 <meta name="twitter:description" content="There is no single best small local model — the right one depends on how much RAM you have and what you are doing (general chat, reasoning, coding, or embeddings) — so the useful answer is a dated, opinionated shortlist by job, checked against your machine, rather than a leaderboard that is stale the week you read it." />
@@ -31,7 +37,7 @@
     "answerCount": 1,
     "acceptedAnswer": {
       "@type": "Answer",
-      "text": "There is no single best small local model — the right one depends on how much RAM you have and what you are doing (general chat, reasoning, coding, or embeddings) — so the useful answer is a dated, opinionated shortlist by job, checked against your machine, rather than a leaderboard that is stale the week you read it. As a starting point in late 2026, by job: for everyday chat, Gemma 3 4B or Qwen3 8B if you have the RAM; for reasoning, Qwen3.8-27B is the strongest open dense model a 32 GB machine can run (tight there, comfortable from 48); for coding, Qwen2.5-Coder 7B; for embeddings (semantic search over your documents), nomic-embed-text. All run under Ollama on modest hardware. Treat any such list as a snapshot — verify the current version and its licence on Hugging Face before relying on it. The pick that matters most is the one that fits: a model that needs more RAM than you have will swap to disk and crawl, or fail to load. Match the model to your memory first (see how much RAM do I need), then choose within what fits. A model that fits and is a little weaker beats a stronger one that thrashes. SovereignAI keeps a curated starter shelf organised by job, each entry dated and carrying its licence, and sizes every one against the machine it is running on before you download anything — so \"best\" becomes \"best that actually runs here\", which is the only version of the question worth answering.",
+      "text": "There is no single best small local model — the right one depends on how much RAM you have and what you are doing (general chat, reasoning, coding, or embeddings) — so the useful answer is a dated, opinionated shortlist by job, checked against your machine, rather than a leaderboard that is stale the week you read it. As a starting point in December 2026, by job: for everyday chat, Gemma 4 E4B, or Qwen3.5 9B (each a 6.6 GB download, comfortable on 16 GB of RAM); for reasoning, Granite 4.2 8B on a 16 GB machine, and Qwen3.8-27B or Muse Glimmer 1.5 30B on a 32 GB one (18 and 19 GB downloads: tight there, comfortable from 48); for coding, Qwen2.5-Coder 7B, or Devstral Small 2 24B if you have 32 GB; for embeddings (semantic search over your documents), nomic-embed-text. All run under Ollama; the newest tags need Ollama 0.40.25 or later. Treat any such list as a snapshot — verify the current version and its licence on Hugging Face before relying on it. The pick that matters most is the one that fits: a model that needs more RAM than you have will swap to disk and crawl, or fail to load. Match the model to your memory first (see how much RAM do I need), then choose within what fits. A model that fits and is a little weaker beats a stronger one that thrashes. SovereignAI keeps a curated starter shelf organised by job, each entry dated and carrying its licence, and sizes every one against the machine it is running on before you download anything — so \"best\" becomes \"best that actually runs here\", which is the only version of the question worth answering.",
       "url": "https://mysovereign.ai/answers/best-small-local-model-for-your-machine",
       "author": { "@type": "Organization", "name": "Unify Dynamics", "url": "https://mysovereign.ai" }
     },
@@ -39,7 +45,7 @@
   },
   "keywords": "best small local model, best local LLM for my machine, small model Ollama, local model by RAM, best model to run locally",
   "datePublished": "2026-09-01",
-  "dateModified": "2026-09-01",
+  "dateModified": "2026-12-28",
   "mainEntityOfPage": "https://mysovereign.ai/answers/best-small-local-model-for-your-machine",
   "publisher": { "@type": "Organization", "name": "Unify Dynamics", "url": "https://mysovereign.ai" }
 }
@@ -48,6 +54,8 @@
   .a-lead { font-size: 1.18rem; line-height: 1.55; border-left: 3px solid var(--terra); padding: 6px 0 6px 18px; margin: 0 0 24px; color: var(--ink); }
   .a-body p { margin: 0 0 16px; line-height: 1.7; }
   .a-body a { color: var(--terra); }
+  .a-fix { border-left: 3px solid var(--terra); padding: 4px 0 4px 16px; margin: 0 0 24px; font-size: 0.92rem; line-height: 1.6; color: var(--dim); }
+  .a-fix strong { color: var(--ink); }
   .a-meta { font-size: 0.82rem; color: var(--dim); margin: -8px 0 24px; letter-spacing: 0.02em; }
   .a-related { border-top: 1px solid var(--rule); margin-top: 34px; padding-top: 18px; }
   .a-related h2 { font-size: 1.05rem; margin: 0 0 10px; }
@@ -84,11 +92,12 @@
   <article class="wrap">
     <p class="eyebrow"><a href="/answers" style="color:inherit;text-decoration:none">Answers</a> · a straight answer, sourced</p>
     <h1 class="serif">What is the best small local model to run on my own machine?</h1>
-    <p class="a-meta">Written 2026-09-01 · reviewed before publishing · we link or source every claim</p>
+    <p class="a-meta">Written 2026-09-01 · corrected 2026-12-28 · reviewed before publishing · we link or source every claim</p>
+    <p class="a-fix"><strong>Corrected 2026-12-28.</strong> The shortlist was from August and called Qwen3.8-27B &quot;the strongest open dense model a 32 GB machine can run&quot;, a ranking we had no source for. The list below is the December 2026 shelf, without the superlative.</p>
 
     <p class="a-lead">There is no single best small local model — the right one depends on how much RAM you have and what you are doing (general chat, reasoning, coding, or embeddings) — so the useful answer is a dated, opinionated shortlist by job, checked against your machine, rather than a leaderboard that is stale the week you read it.</p>
     <div class="a-body">
-      <p>As a starting point in late 2026, by job: for <strong>everyday chat</strong>, Gemma 3 4B or Qwen3 8B if you have the RAM; for <strong>reasoning</strong>, Qwen3.8-27B is the strongest open dense model a 32 GB machine can run (tight there, comfortable from 48); for <strong>coding</strong>, Qwen2.5-Coder 7B; for <strong>embeddings</strong> (semantic search over your documents), nomic-embed-text. All run under Ollama on modest hardware. Treat any such list as a snapshot — verify the current version and its licence on Hugging Face before relying on it.</p>
+      <p>As a starting point in December 2026, by job: for <strong>everyday chat</strong>, Gemma 4 E4B, or Qwen3.5 9B (each a 6.6 GB download, comfortable on 16 GB of RAM); for <strong>reasoning</strong>, Granite 4.2 8B on a 16 GB machine, and Qwen3.8-27B or Muse Glimmer 1.5 30B on a 32 GB one (18 and 19 GB downloads: tight there, comfortable from 48); for <strong>coding</strong>, Qwen2.5-Coder 7B, or Devstral Small 2 24B if you have 32 GB; for <strong>embeddings</strong> (semantic search over your documents), nomic-embed-text. All run under Ollama; the newest tags need Ollama 0.40.25 or later. Treat any such list as a snapshot — verify the current version and its licence on Hugging Face before relying on it.</p>
       <p>The pick that matters most is the one that <strong>fits</strong>: a model that needs more RAM than you have will swap to disk and crawl, or fail to load. Match the model to your memory first (see <a href="/answers/how-much-ram-to-run-a-local-llm">how much RAM do I need</a>), then choose within what fits. A model that fits and is a little weaker beats a stronger one that thrashes.</p>
       <p>SovereignAI keeps a curated starter shelf organised by job, each entry dated and carrying its licence, and sizes every one against the machine it is running on before you download anything — so &quot;best&quot; becomes &quot;best that actually runs here&quot;, which is the only version of the question worth answering.</p>
     </div>
@@ -131,7 +140,7 @@
       <a href="/#access">GitHub</a>
     </div>
     <p>Own every layer you can. Rent nothing you can&#39;t walk away from. · SovereignAI by Unify Dynamics · fair-source licensed (FSL-1.1-MIT), MIT after two years.</p>
-    <p>This website counts nothing: no analytics, no cookie-less counter, no cross-site tracking. Your SovereignAI instance reports nothing to anyone either.</p>
+    <p>This website counts visits with Vercel Web Analytics: the page, the referrer, a city-level location, the browser and the device type. No cookies, no cross-site tracking, and a visitor’s session is discarded after 24 hours. Your SovereignAI instance reports nothing to anyone, ever.</p>
   </div>
 </footer>
 

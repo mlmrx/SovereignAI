@@ -19,7 +19,7 @@ import { chunkText } from './rag/chunker.js';
 import { retrieve, embedTexts } from './rag/retriever.js';
 import { extractText } from './ingest/index.js';
 import { handleChat, previewChatRequest } from './chat.js';
-import { applySecurityHeaders, isJsonRequest, readJsonBody, sendJson, sseStart, HttpError } from './util.js';
+import { applySecurityHeaders, isJsonRequest, readJsonBody, sendJson, sseStart, HttpError, redactApiKeys } from './util.js';
 import {
   ModelRecipeValidationError,
   normalizeModelRecipe,
@@ -104,7 +104,14 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
       const provider = getProvider(query.provider);
       const cfg = config.providers[query.provider];
       if (!provider.isConfigured(cfg)) throw new HttpError(400, `Provider "${query.provider}" is not configured`);
-      return { provider: query.provider, models: await provider.listModels(cfg) };
+      // An engine that is switched off or still starting is an ordinary state,
+      // not a fault in this server: say which upstream did not answer (502)
+      // instead of reporting an internal error with the text "fetch failed".
+      try {
+        return { provider: query.provider, models: await provider.listModels(cfg) };
+      } catch (err) {
+        throw new HttpError(502, `Provider "${query.provider}" did not answer when asked for its models: ${redactApiKeys(err?.message || 'no response')}`);
+      }
     }
     const all = [];
     for (const provider of Object.values(providers)) {

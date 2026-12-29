@@ -3,7 +3,7 @@
  *
  * Exposes the user's sovereign AI (memory, knowledge base, personas, chat)
  * as tools inside any MCP client: Claude Desktop, Claude Code, Codex CLI,
- * Cursor, Windsurf, Gemini CLI, and others.
+ * Cursor, Devin Desktop (formerly Windsurf), Gemini CLI, and others.
  *
  *   { "mcpServers": { "sovereign": { "command": "node", "args": ["bin/sovereign.js", "mcp"] } } }
  */

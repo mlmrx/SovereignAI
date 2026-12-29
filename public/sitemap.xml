@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://mysovereign.ai/</loc>
-    <lastmod>2026-08-24</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
@@ -14,7 +14,7 @@
   </url>
   <url>
     <loc>https://mysovereign.ai/sovereignty</loc>
-    <lastmod>2026-08-24</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
@@ -26,7 +26,7 @@
   </url>
   <url>
     <loc>https://mysovereign.ai/faq</loc>
-    <lastmod>2026-08-24</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -44,13 +44,13 @@
   </url>
   <url>
     <loc>https://mysovereign.ai/a-day</loc>
-    <lastmod>2026-08-14</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://mysovereign.ai/command-center</loc>
-    <lastmod>2026-08-15</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -74,14 +74,20 @@
   </url>
   <url>
     <loc>https://mysovereign.ai/guide</loc>
-    <lastmod>2026-08-17</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://mysovereign.ai/blog</loc>
-    <lastmod>2026-08-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://mysovereign.ai/blog/what-changed-since-august</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
@@ -92,7 +98,7 @@
   </url>
   <url>
     <loc>https://mysovereign.ai/blog/introducing-sovereignai</loc>
-    <lastmod>2026-08-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -104,25 +110,25 @@
   </url>
   <url>
     <loc>https://mysovereign.ai/blog/sovereignai-on-nvidia-dgx-spark-rtx-workstation</loc>
-    <lastmod>2026-08-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://mysovereign.ai/blog/freetoken-in-sovereignai</loc>
-    <lastmod>2026-08-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://mysovereign.ai/blog/liquid-ai-lfm-models-in-sovereignai</loc>
-    <lastmod>2026-08-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://mysovereign.ai/blog/sovereignai-and-perplexity-portable-computer</loc>
-    <lastmod>2026-08-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -140,7 +146,7 @@
   </url>
   <url>
     <loc>https://mysovereign.ai/answers</loc>
-    <lastmod>2026-09-01</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -152,25 +158,25 @@
   </url>
   <url>
     <loc>https://mysovereign.ai/answers/give-a-local-llm-long-term-memory</loc>
-    <lastmod>2026-09-01</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://mysovereign.ai/answers/move-chatgpt-history-to-a-local-ai</loc>
-    <lastmod>2026-09-01</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://mysovereign.ai/answers/run-a-120b-model-on-a-gaming-gpu</loc>
-    <lastmod>2026-09-01</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://mysovereign.ai/answers/how-much-ram-to-run-a-local-llm</loc>
-    <lastmod>2026-09-01</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -188,7 +194,7 @@
   </url>
   <url>
     <loc>https://mysovereign.ai/answers/does-ollama-store-my-conversations</loc>
-    <lastmod>2026-09-01</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -206,7 +212,7 @@
   </url>
   <url>
     <loc>https://mysovereign.ai/answers/best-small-local-model-for-your-machine</loc>
-    <lastmod>2026-09-01</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>

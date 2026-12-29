@@ -267,7 +267,7 @@ test('the published page keeps every house rule a written post must keep', () =>
   assert.match(page, /Assembled automatically from primary sources/);
   assert.match(page, /no editor read this before it went up/);
   assert.match(page, /Inclusion is not endorsement/);
-  assert.match(page, /counts nothing/, 'the standard footer travels with it');
+  assert.match(page, /counts visits with Vercel Web Analytics/, 'the standard footer travels with it');
 });
 
 test('the digest makes no claim about our own product', () => {
@@ -314,6 +314,27 @@ test('wiring a post is idempotent in all seven places', () => {
   // llms.txt names the LATEST digest rather than growing a list nobody reads.
   const later = addToLlms(llms, { route: '/blog/signals-2026-09-14', date: '2026-09-14', count: 5 });
   assert.ok(later.includes('signals-2026-09-14') && !later.includes('signals-2026-09-07'));
+});
+
+// Eighteen digests in, the archive was a column longer than the written posts
+// it sits under. It folds to the newest six — with a checkbox and a sibling
+// selector, so there is no script to fail and no link leaves the markup.
+test('the index folds the archive without hiding a link or needing a script', () => {
+  const index = fs.readFileSync(path.join(root, 'public', 'blog.html'), 'utf8');
+  assert.match(index, /\.sig-more:not\(:checked\) ~ \.sig-archive li:nth-child\(n\+7\) \{ display: none; \}/, 'older weeks fold by CSS alone');
+  assert.match(index, /<input class="sig-more" type="checkbox" id="sig-more" \/>\s*<ul class="sig-archive">/, 'the checkbox precedes the list it folds');
+  assert.match(index, /<label class="sig-more-label" for="sig-more">/, 'and has a label a person can press');
+  const archive = index.slice(index.indexOf('<!-- watchtower:signals -->'), index.indexOf('<label class="sig-more-label"'));
+  const digests = fs.readdirSync(path.join(root, 'public')).filter((name) => /^blog-signals-.+\.html$/.test(name));
+  assert.ok(digests.length >= 18, 'the archive is the real one');
+  for (const name of digests) {
+    assert.ok(archive.includes(`href="/blog/${name.slice('blog-'.length, -'.html'.length)}"`), `${name} is folded, not dropped`);
+  }
+  // An index the generator has to build from nothing gets the same fold.
+  const bare = index.slice(0, index.indexOf('    <p class="series-head">Signals')) + index.slice(index.indexOf('    <div class="house">'));
+  const rebuilt = addToIndex(bare, { route: '/blog/signals-2027-01-04', date: '2027-01-04', count: 3 });
+  assert.match(rebuilt, /<input class="sig-more" type="checkbox" id="sig-more" \/>/);
+  assert.match(rebuilt, /<label class="sig-more-label" for="sig-more">/);
 });
 
 test('the wiring refuses to guess when the file it edits has changed shape', () => {

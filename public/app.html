@@ -179,7 +179,7 @@
           <p class="mind-note">Own every layer you can — each of these surfaces reads the same memory you see here, and none of them can keep it from you.</p>
           <ul class="mind-surface-list">
             <li><strong>Portfolio</strong> — one markdown document of everything above, pasteable into any AI tool.</li>
-            <li><strong>MCP</strong> — Claude Desktop/Code, Codex, Cursor, Windsurf, Gemini CLI via <code>sovereign mcp</code>.</li>
+            <li><strong>MCP</strong> — Claude Desktop/Code, Codex, Cursor, Devin Desktop, Gemini CLI via <code>sovereign mcp</code>.</li>
             <li><strong>Editors &amp; browser</strong> — VS Code, JetBrains, and browser extensions in <code>integrations/</code>.</li>
             <li><strong>Verified export</strong> — checksummed archive from Settings, or <code>sovereign export --encrypt</code>.</li>
           </ul>
@@ -464,7 +464,7 @@
                   <label>Project name<input id="ft-project-title" maxlength="200" placeholder="e.g. Concise incident analyst" required /></label>
                   <label>Target persona<select id="ft-target-persona"><option value="">Choose later</option></select></label>
                   <label class="span-2">Training goal<textarea id="ft-project-goal" rows="4" maxlength="20000" placeholder="Teach short, evidence-first incident summaries with a fixed risks / actions format." required></textarea></label>
-                  <label>Base model<input id="ft-base-model" list="ollama-model-options" maxlength="2048" placeholder="e.g. llama3.2:3b" required /></label>
+                  <label>Base model<input id="ft-base-model" list="ollama-model-options" maxlength="2048" placeholder="e.g. qwen3.5:4b" required /></label>
                   <label>Method<select id="ft-method"><option value="sft-qlora">SFT + QLoRA · recommended</option><option value="sft-lora">SFT + LoRA</option></select></label>
                   <div class="span-2 ft-rag-note"><svg class="icon"><use href="#i-book"/></svg><p><strong>Need to teach documents or current facts?</strong> Add them to Knowledge. Fine-tuning changes learned behavior and may memorize its examples.</p></div>
                   <div class="span-2 ft-inline-actions"><span id="ft-goal-status" class="field-note"></span><button class="btn primary" id="ft-save-project" type="submit">Save goal</button></div>
@@ -615,7 +615,8 @@
               <fieldset class="provider-card local-card">
                 <legend><span class="provider-mark">FT</span><span><strong>FreeToken</strong><small>Local MoE engine · follows the Base URL</small></span><label class="switch"><input type="checkbox" id="cfg-freetoken-enabled" /><span></span><em>Enabled</em></label></legend>
                 <label>Base URL<input id="cfg-freetoken-url" inputmode="url" placeholder="http://127.0.0.1:1919" /></label>
-                <p class="field-note">Local MoE engine — sparse 20B–120B+ open-weight models on one gaming GPU plus host RAM (NVIDIA RTX 30-series or newer). No API key: FreeToken serves on loopback without auth. Serves one model per process — pick it as the default model below.</p>
+                <label>API key (optional)<input id="cfg-freetoken-key" type="password" autocomplete="new-password" /></label>
+                <p class="field-note">Local MoE engine — sparse 20B–120B+ open-weight models on one gaming GPU plus host RAM (NVIDIA RTX 30-series or newer). Leave the key empty unless FreeToken was started with <code>--api-key</code> or <code>FREETOKEN_API_KEY</code>; then it is that key. Without one, FreeToken serves on loopback with no authentication. Serves one model per process — pick it as the default model below.</p>
               </fieldset>
               <fieldset class="provider-card remote-card">
                 <legend><span class="provider-mark">OAI</span><span><strong>OpenAI-compatible</strong><small>Remote or self-hosted · you choose the endpoint</small></span><label class="switch"><input type="checkbox" id="cfg-openai-enabled" /><span></span><em>Enabled</em></label></legend>
@@ -674,7 +675,7 @@
                 <div class="form-grid">
                   <label>Recipe title<input id="model-recipe-name" maxlength="200" autocomplete="off" placeholder="e.g. Research copilot" required /></label>
                   <label>Ollama artifact name<input id="model-artifact-name" maxlength="593" autocomplete="off" placeholder="e.g. atlas-research:latest" required /></label>
-                  <label class="span-2">Base model<input id="model-base" maxlength="2048" list="ollama-model-options" autocomplete="off" placeholder="e.g. llama3.1:latest or hf.co/owner/repo:Q4_K_M" required /></label>
+                  <label class="span-2">Base model<input id="model-base" maxlength="2048" list="ollama-model-options" autocomplete="off" placeholder="e.g. gemma4:e4b or hf.co/owner/repo:Q4_K_M" required /></label>
                   <datalist id="ollama-model-options"></datalist>
                   <details class="model-advanced model-shelf span-2">
                     <summary><span><strong>Starter shelf: curated small models by job</strong><small>Dated picks with licenses and fit for this machine — chat, cognition, reasoning, coding, embeddings — plus a frontier MoE tier served by FreeToken — or, for one entry, pulled straight into Ollama</small></span><svg class="icon"><use href="#i-chevron"/></svg></summary>
@@ -763,7 +764,7 @@
             <div class="settings-card option-card">
               <label class="check-row"><input type="checkbox" id="cfg-auto-memory" /><span><strong>Learn durable facts automatically</strong><small>After each exchange, the active model makes one extra call to propose stable memories. With remote providers, that call is remote too — unless restricted below.</small></span></label>
               <label class="check-row"><input type="checkbox" id="cfg-extract-local-only" /><span><strong>Cognition stays home</strong><small>Only models on local endpoints may write long-term memory. Chat can still use remote providers, but auto-learning skips remote exchanges and distillation refuses remote models outright.</small></span></label>
-              <label>Cognition model (optional)<input id="cfg-extraction-model" placeholder="e.g. qwen3:4b" maxlength="2048" /></label>
+              <label>Cognition model (optional)<input id="cfg-extraction-model" placeholder="e.g. qwen3.5:2b" maxlength="2048" /></label>
               <p class="field-note">When set, memory-writing calls (auto-learning, distillation) always run this model on your default provider — a small local model can own what gets learned about you while chat uses anything. See the starter shelf in Model Studio for picks.</p>
             </div>
             <div class="settings-heading secondary"><h3>Knowledge embeddings</h3><p>Semantic retrieval improves meaning-based search. Keyword search remains available without it.</p></div>
@@ -911,7 +912,7 @@
               <div class="provider-fields" data-provider-fields="freetoken">
                 <span class="field-label">Model</span>
                 <p class="hint" id="wz-freetoken-model">—</p>
-                <p class="hint">FreeToken serves one model per process, so this is the model it is serving. It accepts requests on loopback with no authentication — anything else running as you on this machine can reach it too.</p>
+                <p class="hint">FreeToken serves one model per process, so this is the model it is serving. Unless it was started with an API key, it accepts requests on loopback with no authentication — anything else running as you on this machine can reach it too. If it was, add the key in Settings → Providers after setup.</p>
               </div>
             </div>
             <label class="choice-badge local" for="wz-provider-freetoken">Local</label>

@@ -40,6 +40,21 @@ export function addToSitemap(sitemap, route, date) {
 }
 
 /**
+ * Move the lastmod of a page that is already in the sitemap — how a corrected
+ * page tells a crawler it changed. A route that is not listed is left alone:
+ * adding it is addToSitemap's job, and a typo here should not invent a URL.
+ */
+export function touchSitemap(sitemap, route, date) {
+  const loc = `<loc>${SITE}${route}</loc>`;
+  const at = sitemap.indexOf(loc);
+  if (at < 0) return sitemap;
+  const end = sitemap.indexOf('</url>', at);
+  const entry = sitemap.slice(at, end);
+  if (!/<lastmod>[^<]*<\/lastmod>/.test(entry)) return sitemap;
+  return sitemap.slice(0, at) + entry.replace(/<lastmod>[^<]*<\/lastmod>/, `<lastmod>${date}</lastmod>`) + sitemap.slice(end);
+}
+
+/**
  * Add the answer to the index, newest first. The index is a compact question
  * list rather than cards: after a hundred answers a wall of cards would bury
  * the point, and every one is still one click away.

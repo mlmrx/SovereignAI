@@ -276,7 +276,7 @@ Git-ignored `.env` file for later container recreation.
 export SOVEREIGN_TOKEN="$(openssl rand -hex 24)"
 echo "Save this URL: http://localhost:4321/#token=$SOVEREIGN_TOKEN"
 docker compose --profile ollama up -d
-docker compose exec ollama ollama pull llama3.1
+docker compose exec ollama ollama pull gemma4:e4b
 docker compose exec ollama ollama pull nomic-embed-text
 ```
 

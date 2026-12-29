@@ -513,6 +513,22 @@ test('chat with unconfigured provider fails cleanly', async () => {
   assert.ok(text.includes('not configured'));
 });
 
+test('an engine that does not answer is a 502 naming it, not an internal error', async () => {
+  // Port 9 (discard) on loopback: nothing listens, so the connection is refused at once.
+  const isolated = await startTempApp({ providers: { ollama: { enabled: true, baseUrl: 'http://127.0.0.1:9' } } });
+  try {
+    const res = await fetch(isolated.base + '/api/models?provider=ollama');
+    assert.equal(res.status, 502, 'the upstream failed, this server did not');
+    const body = await res.json();
+    assert.match(body.error, /Provider "ollama" did not answer/);
+    // The every-provider listing keeps degrading quietly, as it always did.
+    const all = await (await fetch(isolated.base + '/api/models')).json();
+    assert.deepEqual(all.find((entry) => entry.provider === 'ollama'), { provider: 'ollama', models: [], error: 'unreachable' });
+  } finally {
+    await isolated.close();
+  }
+});
+
 test('unknown API route 404s', async () => {
   const { status } = await get('/api/nonexistent');
   assert.equal(status, 404);

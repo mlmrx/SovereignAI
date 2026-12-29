@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ANSWERS, BANK_CURATED_AT } from '../src/answers/bank.js';
 import { renderAnswerPage, renderProse, toPlain, answerFile, answerRoute, escapeHtml } from '../src/answers/render.js';
-import { addRoute, addToIgnore, addToSitemap, addToIndex } from '../src/answers/wire.js';
+import { addRoute, addToIgnore, addToSitemap, addToIndex, touchSitemap } from '../src/answers/wire.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
@@ -186,4 +186,56 @@ test('the answers section is discoverable: index page, footer link, llms, sitema
   assert.match(read('public/sitemap.xml'), /<loc>https:\/\/mysovereign\.ai\/answers<\/loc>/);
   // The future watchtower digests carry the footer link too.
   assert.match(read('src/watchtower/render.js'), /href="\/answers"/);
+});
+
+// A published answer that turns out wrong is corrected in the open. These pin
+// the mechanics: the date and the note travel together, the page prints both
+// above the answer, and what is on the site is exactly what the bank renders —
+// so nobody can fix a live page by hand and leave the bank saying otherwise.
+test('a correction is dated, printed above the answer, and moves dateModified', () => {
+  for (const a of ANSWERS) {
+    assert.equal(Boolean(a.updated), Boolean(a.correction), `${a.slug}: updated and correction go together`);
+    if (!a.updated) continue;
+    assert.match(a.updated, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(a.updated > a.written, `${a.slug}: a correction comes after the answer`);
+    assert.ok(a.correction.length >= 60, `${a.slug}: the correction says what was wrong`);
+    const page = renderAnswerPage(a);
+    assert.ok(page.includes(`<strong>Corrected ${a.updated}.</strong>`), 'the note is on the page');
+    assert.ok(page.indexOf('class="a-fix"') < page.indexOf('class="a-lead"'), 'above the answer, not under it');
+    assert.ok(page.includes(`"dateModified": "${a.updated}"`));
+    assert.ok(page.includes(`"datePublished": "${a.written}"`), 'the original date is kept');
+    assert.ok(page.includes(`article:modified_time" content="${a.updated}"`));
+  }
+  const untouched = ANSWERS.find((a) => !a.updated);
+  const plain = renderAnswerPage(untouched);
+  assert.doesNotMatch(plain, /class="a-fix"|article:modified_time/, 'an uncorrected answer carries no correction furniture');
+  assert.ok(plain.includes(`"dateModified": "${untouched.written}"`));
+});
+
+test('every published answer is exactly what the bank renders', () => {
+  const lf = (s) => s.replace(/\r\n/g, '\n');
+  let published = 0;
+  for (const a of ANSWERS.filter((x) => x.reviewed)) {
+    const file = path.join(root, 'public', answerFile(a.slug));
+    if (!fs.existsSync(file)) continue;
+    published++;
+    assert.equal(lf(fs.readFileSync(file, 'utf8')), lf(renderAnswerPage(a)), `${a.slug}: run node scripts/answers-publish.js --refresh`);
+    if (a.updated) {
+      const sitemap = fs.readFileSync(path.join(root, 'public', 'sitemap.xml'), 'utf8');
+      const at = sitemap.indexOf(`<loc>https://mysovereign.ai${answerRoute(a.slug)}</loc>`);
+      assert.ok(at > 0 && sitemap.slice(at, sitemap.indexOf('</url>', at)).includes(`<lastmod>${a.updated}</lastmod>`), `${a.slug}: the sitemap carries the correction date`);
+    }
+  }
+  assert.ok(published >= 9, 'the published answers are still on the site');
+  const script = fs.readFileSync(path.join(root, 'scripts', 'answers-publish.js'), 'utf8');
+  assert.match(script, /argv\.includes\('--refresh'\)/, 'the refresh path exists');
+});
+
+test('touching the sitemap moves one date and invents nothing', () => {
+  const map = '<urlset>\n  <url>\n    <loc>https://mysovereign.ai/a</loc>\n    <lastmod>2026-01-01</lastmod>\n  </url>\n  <url>\n    <loc>https://mysovereign.ai/a/b</loc>\n    <lastmod>2026-01-01</lastmod>\n  </url>\n</urlset>';
+  const next = touchSitemap(map, '/a', '2026-12-28');
+  assert.equal((next.match(/2026-12-28/g) ?? []).length, 1, 'only the named route moves');
+  assert.ok(next.indexOf('2026-12-28') < next.indexOf('/a/b'), 'and it is the right one');
+  assert.equal(touchSitemap(map, '/missing', '2026-12-28'), map, 'an unlisted route is left alone');
+  assert.equal(touchSitemap(next, '/a', '2026-12-28'), next, 'idempotent');
 });

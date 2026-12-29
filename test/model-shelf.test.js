@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { MODEL_SHELF, SHELF_CURATED_AT, shelfWithFit } from '../src/model-shelf.js';
+import { MODEL_SHELF, SHELF_CURATED_AT, shelfWithFit, entryNeedGB } from '../src/model-shelf.js';
 import { autoExtractMemories } from '../src/memory-extract.js';
 import { openDb } from '../src/db.js';
 import { createApp } from '../src/server.js';
@@ -41,27 +41,57 @@ test('shelfWithFit sizes against RAM and says nothing when it cannot know', () =
   assert.ok(remote.roles.flatMap((g) => g.models).every((model) => model.fit === null), 'remote endpoints must not be sized against this machine');
 });
 
-test('Qwen3.8-27B leads the reasoning group and is sized honestly: tight at 32 GB, comfortable at 48', () => {
+test('Qwen3.8-27B leads the reasoning group and is sized by its real download: tight at 32 GB, comfortable at 48', () => {
   const reasoning = MODEL_SHELF.find((group) => group.role === 'reasoning');
   assert.equal(reasoning.models[0].base, 'qwen3.8:27b');
   assert.equal(reasoning.models[0].hf, 'Qwen/Qwen3.8-27B');
   assert.equal(reasoning.models[0].license, 'Apache-2.0');
   const pick = (gb) => shelfWithFit({ totalMemoryBytes: gb * 1024 ** 3, endpointLocal: true }).roles.find((group) => group.role === 'reasoning').models[0];
-  assert.equal(pick(32).approxGBAtQ4, 16.2);
-  assert.equal(pick(32).fit, 'tight', '16.2 GB against a 19.2 GB budget, over the 14.4 GB comfort line');
-  assert.equal(pick(48).fit, 'fits', '16.2 GB against a 28.8 GB budget');
+  assert.equal(pick(32).approxGBAtQ4, 18, 'the Ollama library lists 18 GB for the Q4 build; the 0.6 GB/B rule would have said 16.2');
+  assert.equal(pick(32).sizedBy, 'download');
+  assert.equal(pick(32).fit, 'tight', '18 GB against a 19.2 GB budget, over the 14.4 GB comfort line');
+  assert.equal(pick(48).fit, 'fits', '18 GB against a 28.8 GB budget, under its 21.6 GB comfort line');
   assert.equal(pick(16).fit, 'too-big');
   assert.equal(pick(32).engine, 'ollama');
   assert.equal(pick(32).gpuFit, undefined, 'dense: no active-set rule');
 });
 
-test('the cognition shelf points at the official LFM2.5 GGUF repo in the hf.co/ form Ollama pulls', () => {
+test('the cognition shelf carries Liquid’s LFM3 by its Ollama library tag, licence caveat attached', () => {
   const cognition = MODEL_SHELF.find((group) => group.role === 'memory-cognition');
-  const lfm = cognition.models.find((model) => model.base.startsWith('hf.co/LiquidAI/'));
-  assert.equal(lfm.base, 'hf.co/LiquidAI/LFM2.5-2.6B-GGUF');
-  assert.equal(lfm.hf, 'LiquidAI/LFM2.5-2.6B-GGUF');
+  const lfm = cognition.models.find((model) => model.hf.startsWith('LiquidAI/'));
+  assert.equal(lfm.base, 'lfm3:1.7b', 'LFM3 is in the Ollama library, so the hf.co/ pull the LFM2.5 entry needed is gone');
+  assert.equal(lfm.hf, 'LiquidAI/LFM3-1.7B');
   assert.match(lfm.license, /LFM Open License v1\.0/);
+  assert.match(lfm.license, /US\$10M/, 'the revenue threshold is on the shelf, not behind a link');
   assert.match(lfm.license, /read it/i, 'a custom license says so on the shelf');
+  // The lead pick for a job that runs after every exchange should not think by default.
+  assert.equal(cognition.models[0].base, 'qwen3.5:2b');
+  assert.match(cognition.models[0].why, /non-thinking by default/);
+});
+
+// The August shelf sized every entry at 0.6 GB per billion parameters. That
+// rule told a 32 GB machine that Nemotron 3.5 Lightning ("30B", so 18 GB) was
+// a tight fit; its Q4 build is a 25 GB download and does not fit at all. An
+// entry now records the size the Ollama library lists, and that wins.
+test('a recorded download size wins over the parameter rule, and no Ollama entry is left to the rule', () => {
+  assert.equal(entryNeedGB({ paramsB: 30 }), 18, 'no download recorded: 30B × 0.6');
+  assert.equal(entryNeedGB({ paramsB: 30, downloadGB: 25 }), 25, 'download recorded: it wins');
+  for (const group of MODEL_SHELF) {
+    for (const model of group.models) {
+      const ollamaServed = (model.engine ?? group.engine ?? 'ollama') === 'ollama';
+      if (ollamaServed) {
+        assert.ok(Number.isFinite(model.downloadGB) && model.downloadGB > 0, `${model.base}: an Ollama entry carries the size its library page lists`);
+      } else {
+        assert.equal(model.downloadGB, undefined, `${model.base}: FreeToken serves a publisher checkpoint, so there is no Ollama size to quote`);
+      }
+    }
+  }
+  // No tag appears twice: a shelf that lists the same pull under two jobs is padding.
+  const tags = MODEL_SHELF.flatMap((group) => group.models.map((model) => model.base));
+  assert.equal(new Set(tags).size, tags.length, 'every base on the shelf is distinct');
+  // Nothing on the shelf still carries a use-restricted Gemma 3 or a 2024 Llama as a current pick.
+  assert.ok(!tags.some((tag) => /^(gemma3|llama3\.2|qwen3:|moondream|deepseek-r1)/.test(tag)), 'superseded August picks are gone');
+  assert.equal(SHELF_CURATED_AT, '2026-12');
 });
 
 test('GET /api/model-shelf serves the sized shelf', async (t) => {

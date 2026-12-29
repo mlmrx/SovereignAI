@@ -1573,6 +1573,7 @@ async function loadSettings() {
   $('#cfg-ollama-url').value = state.config.providers?.ollama?.baseUrl || '';
   $('#cfg-freetoken-enabled').checked = Boolean(state.config.providers?.freetoken?.enabled);
   $('#cfg-freetoken-url').value = state.config.providers?.freetoken?.baseUrl || '';
+  $('#cfg-freetoken-key').value = state.config.providers?.freetoken?.apiKey || '';
   $('#cfg-openai-enabled').checked = Boolean(state.config.providers?.openai?.enabled);
   $('#cfg-openai-url').value = state.config.providers?.openai?.baseUrl || '';
   $('#cfg-openai-key').value = state.config.providers?.openai?.apiKey || '';
@@ -1626,6 +1627,12 @@ $('#settings-body').addEventListener('input', (event) => {
 async function refreshModelOptions() {
   const requestId = ++state.modelRequestId;
   const provider = $('#cfg-default-provider').value;
+  // A provider that is switched off has no models to offer; asking anyway
+  // only earns a 400 and an error line in the console.
+  if (state.config?.providers?.[provider]?.enabled === false) {
+    $('#model-options').innerHTML = '';
+    return;
+  }
   try {
     const { models } = await api.get(`/api/models?provider=${encodeURIComponent(provider)}`);
     if (requestId !== state.modelRequestId || $('#cfg-default-provider').value !== provider) return;
@@ -1638,6 +1645,10 @@ $('#cfg-default-provider').addEventListener('change', refreshModelOptions);
 
 async function refreshOllamaModelOptions() {
   const requestId = ++state.ollamaModelRequestId;
+  if (state.config?.providers?.ollama?.enabled === false) {
+    $('#ollama-model-options').innerHTML = '';
+    return;
+  }
   try {
     const { models } = await api.get('/api/models?provider=ollama');
     if (requestId !== state.ollamaModelRequestId) return;
@@ -2517,7 +2528,7 @@ $('#settings-save').addEventListener('click', async () => {
     name: $('#cfg-name').value.trim(),
     providers: {
       ollama: { enabled: $('#cfg-ollama-enabled').checked, baseUrl: $('#cfg-ollama-url').value.trim() },
-      freetoken: { enabled: $('#cfg-freetoken-enabled').checked, baseUrl: $('#cfg-freetoken-url').value.trim() },
+      freetoken: { enabled: $('#cfg-freetoken-enabled').checked, baseUrl: $('#cfg-freetoken-url').value.trim(), apiKey: $('#cfg-freetoken-key').value },
       openai: { enabled: $('#cfg-openai-enabled').checked, baseUrl: $('#cfg-openai-url').value.trim(), apiKey: $('#cfg-openai-key').value },
       anthropic: { enabled: $('#cfg-anthropic-enabled').checked, apiKey: $('#cfg-anthropic-key').value },
     },

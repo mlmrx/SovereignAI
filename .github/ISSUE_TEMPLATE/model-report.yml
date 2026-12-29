@@ -25,7 +25,7 @@ body:
     id: model
     attributes:
       label: Model, exactly as pulled
-      placeholder: qwen3.8:27b · nemotron-3.5-lightning:30b · Qwen/Qwen3.6-35B-A3B under FreeToken
+      placeholder: qwen3.8:27b · nemotron-3.5-lightning:30b · Qwen/Qwen4-35B-A3B under FreeToken
     validations:
       required: true
   - type: dropdown

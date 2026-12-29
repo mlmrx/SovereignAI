@@ -222,16 +222,16 @@ test('doctor sizes the default model against this machine, and stays silent when
   };
   const localOllama = { ollama: { enabled: true, baseUrl: 'http://127.0.0.1:11434' } };
 
-  const shelved = runCli(['doctor', '--no-network'], { home: writeHome('fit-shelf', { provider: 'ollama', model: 'qwen3:8b' }, localOllama) });
+  const shelved = runCli(['doctor', '--no-network'], { home: writeHome('fit-shelf', { provider: 'ollama', model: 'qwen3.5:9b' }, localOllama) });
   const line = (shelved.stdout + shelved.stderr).split('\n').find((l) => l.includes('Model fit'));
   assert.ok(line, 'a shelf model gets a fit line');
   assert.match(line, /\[info\]/, 'sizing never changes the verdict');
-  assert.match(line, /qwen3:8b: ~4\.8 GB at Q4 against ~[\d.]+ GB of usable RAM/, 'the line shows the need and the budget it was judged against');
+  assert.match(line, /qwen3\.5:9b: ~6\.6 GB at Q4 against ~[\d.]+ GB of usable RAM/, 'the line shows the need and the budget it was judged against');
   assert.match(line, /fits here|tight fit|needs more RAM/, 'it ends in the same words the shelf badge uses');
 
   // Ollama appends :latest; the shelf entry is the same model.
-  const tagged = runCli(['doctor', '--no-network'], { home: writeHome('fit-tag', { provider: 'ollama', model: 'qwen3:8b:latest' }, localOllama) });
-  assert.match(tagged.stdout + tagged.stderr, /Model fit — qwen3:8b:/, 'the :latest suffix does not hide a known model');
+  const tagged = runCli(['doctor', '--no-network'], { home: writeHome('fit-tag', { provider: 'ollama', model: 'qwen3.5:9b:latest' }, localOllama) });
+  assert.match(tagged.stdout + tagged.stderr, /Model fit — qwen3\.5:9b:/, 'the :latest suffix does not hide a known model');
 
   // Unknown parameter count, so no claim: guessing a size from a name is how
   // sizing advice becomes fiction.
@@ -240,7 +240,7 @@ test('doctor sizes the default model against this machine, and stays silent when
 
   // The model does not run here, so this machine's RAM is not the constraint.
   const remote = runCli(['doctor', '--no-network'], {
-    home: writeHome('fit-remote', { provider: 'openai', model: 'qwen3:8b' }, { openai: { enabled: true, baseUrl: 'https://api.example.com', apiKey: 'k' } }),
+    home: writeHome('fit-remote', { provider: 'openai', model: 'qwen3.5:9b' }, { openai: { enabled: true, baseUrl: 'https://api.example.com', apiKey: 'k' } }),
   });
   assert.doesNotMatch(remote.stdout + remote.stderr, /Model fit/, 'a remote endpoint is not sized against local RAM');
 });

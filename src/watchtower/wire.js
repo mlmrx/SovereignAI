@@ -47,7 +47,9 @@ export function addToSitemap(sitemap, route, date) {
  * Digests are a compact dated list rather than cards: after a year there are
  * fifty of them, and a wall of identical cards would bury the seven written
  * posts this blog actually exists for. Every one is still linked, because an
- * unlinked page is an orphan no reader and no crawler will ever reach.
+ * unlinked page is an orphan no reader and no crawler will ever reach — the
+ * index shows the newest six and folds the rest with CSS alone, so the links
+ * stay in the markup and this function never has to move an old row.
  */
 export function addToIndex(html, { route, date, count }) {
   if (html.includes(`href="${route}"`)) return html;
@@ -59,10 +61,12 @@ export function addToIndex(html, { route, date, count }) {
   const section = `
     <p class="series-head">Signals · what shipped elsewhere, weekly, assembled automatically</p>
     <p class="sig-intro">Each week a machine reads the release feeds and model registries listed in the repository and formats what is new. No summarizing, no commentary, no editor — every line is a project's own announcement, linked back to it. The written posts above are the ones we stand behind; these are the raw record beside them.</p>
+    <input class="sig-more" type="checkbox" id="sig-more" />
     <ul class="sig-archive">
 ${MARKER}
 ${entry}
     </ul>
+    <label class="sig-more-label" for="sig-more"><span class="sig-closed">Show every week since August 2026</span><span class="sig-open">Show only the latest six</span></label>
 
     <div class="house">`;
   if (!html.includes('    <div class="house">')) throw new Error('blog.html lost its house-rules block');
@@ -87,11 +91,20 @@ function humanDate(date) {
 
 /** The CSS the index needs once the Signals section exists. */
 export const INDEX_STYLES = `  .sig-intro { color: var(--dim); font-size: 0.9rem; margin: 0 0 12px; }
-  .sig-archive { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 6px; font-size: 0.9rem; }
-  .sig-archive li { display: flex; gap: 10px; align-items: baseline; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 5px; background: var(--sheet); }
+  .sig-archive { list-style: none; padding: 0; margin: 0 0 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; font-size: 0.9rem; }
+  .sig-archive li { display: flex; gap: 10px; align-items: baseline; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 5px; background: var(--sheet); margin: 0; }
   .sig-archive a { color: inherit; text-decoration: none; font-weight: 600; }
   .sig-archive a:hover { color: var(--terra); text-decoration: underline; }
-  .sig-count { color: var(--dim); font-size: 0.78rem; margin-left: auto; font-variant-numeric: tabular-nums; }
+  .sig-count { color: var(--dim); font-size: 0.78rem; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* The archive grows by a row a week. Six stay in view; the rest fold behind a
+     checkbox, which needs no script and leaves every link in the markup for
+     crawlers and for anyone searching the page. */
+  .sig-more { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+  .sig-more:not(:checked) ~ .sig-archive li:nth-child(n+7) { display: none; }
+  .sig-more-label { display: inline-block; cursor: pointer; color: var(--terra); font-size: 0.82rem; font-weight: 650; letter-spacing: 0.04em; margin: 2px 0 6px; }
+  .sig-more-label:hover { text-decoration: underline; }
+  .sig-more:focus-visible ~ .sig-more-label { outline: 2px solid var(--terra); outline-offset: 3px; }
+  .sig-more:checked ~ .sig-more-label .sig-closed, .sig-more:not(:checked) ~ .sig-more-label .sig-open { display: none; }
 `;
 
 /** Ensure the index carries the Signals styles exactly once. */

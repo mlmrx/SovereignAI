@@ -45,7 +45,7 @@ bearer token stored locally in the browser/IDE.
 3. Add it as the `VSCE_PAT` repository secret — the release workflow then
    publishes automatically on every tag. No further manual steps.
 
-## Open VSX (`OVSX_PAT`) — used by Cursor, Windsurf, VSCodium
+## Open VSX (`OVSX_PAT`) — used by Cursor and VSCodium
 
 1. Sign in at https://open-vsx.org with GitHub, sign the publisher agreement.
 2. Create the `sovereignai` namespace (`npx ovsx create-namespace sovereignai`).

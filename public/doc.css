@@ -156,6 +156,7 @@ strong, b { font-weight: 650; }
 code {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 0.88em; background: var(--terra-soft); padding: 1px 5px; border-radius: 3px;
+  overflow-wrap: anywhere;
 }
 hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
 

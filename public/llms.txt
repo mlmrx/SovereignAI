@@ -11,7 +11,7 @@ machine, the models, the memory, the knowledge, and the exit — as opposed to
 Both meanings are explained at /what-is-sovereign-ai.
 
 Made by Unify Dynamics. Site: https://mysovereign.ai
-Status (August 2026): open trial — one Docker command, no account
+Status (December 2026): open trial — one Docker command, no account
 (https://mysovereign.ai/#install). The source is on GitHub
 (https://github.com/mlmrx/SovereignAI), single binaries are on its Releases page, and
 the managed edition is by request (hello@mysovereign.ai).
@@ -65,26 +65,31 @@ One Docker command runs the real product locally — no account:
 Then open http://localhost:4321/#token=pick-a-long-secret (the secret you
 chose). Removing the container and volume removes every trace of the trial.
 
-## Supported today (August 2026)
+## Supported today (December 2026)
 
 - Engines: Ollama; FreeToken (local sparse MoE); any OpenAI-compatible server
   (llama.cpp, vLLM, LM Studio); Anthropic Claude and OpenAI-compatible clouds
   with the user's own key; a rented GPU running vLLM via `byoc gpu serve`
   (preview: tested against provider APIs, not yet on a live bill).
-- Starter shelf: gpt-oss-20b, gpt-oss-120b, Qwen3.6-35B-A3B, Gemma 4 26B-A4B
-  (sparse, via FreeToken); Nemotron 3.5 Lightning 30B-A3B (sparse, pulled
-  directly by Ollama); Qwen3.8-27B (dense, vision, 262K context), Qwen3
-  4B/8B, Gemma 3 4B/12B, Llama 3.2 1B/3B, DeepSeek-R1 7B distill, Phi-4
-  mini, Qwen2.5-Coder 1.5B/7B, LFM2.5 2.6B, nomic-embed-text, bge-m3,
-  moondream (vision, experimental); any Hugging Face GGUF, with its license
-  shown before choosing.
+- Starter shelf (curated December 2026; in the code on main, while the
+  v0.6.0 binaries and image from August carry the August shelf): Qwen4-35B-A3B,
+  gpt-oss-20b, Gemma 4 26B-A4B, gpt-oss-120b (sparse, via FreeToken);
+  Qwen4-35B-A3B, Nemotron 3.5 Lightning 30B-A3B and LFM2.5-24B-A2B (sparse,
+  pulled directly by Ollama); Qwen3.8-27B and Muse Glimmer 1.5 30B (dense
+  reasoning), Devstral Small 2 24B and Qwen2.5-Coder 1.5B/7B (coding),
+  Gemma 4 E4B/12B, Qwen3.5 2B/4B/9B, Granite 4.2 3B/8B, LFM3 1.7B, Phi-4
+  mini, nomic-embed-text, EmbeddingGemma 2, bge-m3, MiniCPM-V 4.6 (vision,
+  experimental); any Hugging Face GGUF, with its license shown before
+  choosing. Every Ollama entry is sized against the machine's RAM from its
+  real Q4 download, not from its parameter count.
 - Imports: ChatGPT and Claude official exports; Gemini Takeout (experimental);
   a documented generic JSON for any other assistant; email archives (mbox);
   PDF, DOCX, Markdown, text — all parsed locally.
-- Reach: MCP (Claude Desktop, Claude Code, Codex CLI, Cursor, Windsurf, Gemini
-  CLI), VS Code (also Cursor, Windsurf, VSCodium), JetBrains IDEs, a
-  Chrome/Edge/Brave extension, a ChatGPT Custom GPT via Actions, LAN/tailnet
-  mode behind a bearer token.
+- Reach: MCP (Claude Desktop, Claude Code, Codex CLI, Cursor, Devin Desktop —
+  the editor formerly named Windsurf — and Gemini CLI), VS Code (also Cursor
+  and VSCodium), JetBrains IDEs, a Chrome/Edge/Brave extension, LAN/tailnet
+  mode behind a bearer token. The ChatGPT Custom GPT channel ended when
+  OpenAI retired Custom GPTs on December 11, 2026.
 - Run it: one Docker command, single binaries for Windows/macOS/Linux, Docker
   Compose, SSH deploy to any Docker host you own, or from source on Node 22
   with zero dependencies.
@@ -150,8 +155,17 @@ Launch week, August 25, 2026 — three parts, in reading order:
    machine — the side-effect-free preview, the manifest, the receipt, the
    parity test, and why there is no PII classifier.
 
+Corrections, December 28, 2026:
+
+- [What changed since August, and what we had wrong](https://mysovereign.ai/blog/what-changed-since-august):
+  the model shelf undersized a 25 GB model, an answer about Ollama was too
+  simple, Custom GPTs were retired and Windsurf renamed, the December 2026
+  shelf with download sizes, and what is still not done (no release since
+  v0.6.0).
+
 Guides (setup on real hardware and engines; every command checked against
-the vendor's documentation on the date of writing):
+the vendor's documentation on the date of writing, and re-checked on
+December 28, 2026):
 
 - [SovereignAI on NVIDIA: DGX Spark, RTX desktops, RTX workstations](https://mysovereign.ai/blog/sovereignai-on-nvidia-dgx-spark-rtx-workstation):
   install path per machine, GPU-backed Ollama, which models fit at 8/24/48/96/
@@ -160,14 +174,16 @@ the vendor's documentation on the date of writing):
 - [FreeToken in SovereignAI](https://mysovereign.ai/blog/freetoken-in-sovereignai):
   Linux x86_64 + NVIDIA driver r580/CUDA 13; `ft serve --model <hf-id>` on
   127.0.0.1:1919; enable in Settings → Providers; sizing per RAM; Docker wiring
-  via FREETOKEN_BASE_URL; reasoning shown live, never stored.
+  via FREETOKEN_BASE_URL; an optional API key (FREETOKEN_API_KEY); reasoning
+  shown live, never stored. Updated December 28, 2026.
 - [Liquid AI's device-native LFM models in SovereignAI](https://mysovereign.ai/blog/liquid-ai-lfm-models-in-sovereignai):
-  `ollama run hf.co/LiquidAI/LFM2.5-2.6B-GGUF:Q4_K_M`; the cognition role
+  `ollama run lfm3:1.7b` or `hf.co/LiquidAI/LFM2.5-2.6B-GGUF:Q4_K_M`; the cognition role
   (memory.extractionModel) so a small local model writes memory; LFM Open
   License v1.0 has a commercial revenue threshold.
 - [SovereignAI with Perplexity's Portable Computer: what works today](https://mysovereign.ai/blog/sovereignai-and-perplexity-portable-computer):
-  same machine, shared GPU, two jobs; connection paths marked verified /
-  stated-but-undocumented / not yet.
+  same machine, shared GPU, two jobs; connection paths marked verified,
+  documented-but-untested (local MCP servers), or stated-but-undocumented.
+  Updated December 28, 2026.
 
 Signals (weekly, assembled automatically from primary sources; each entry links the
 announcement it came from, nothing is summarized): most recent

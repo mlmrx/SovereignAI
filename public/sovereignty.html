@@ -12,6 +12,11 @@
 <meta property="og:description" content="Every layer of the stack, what we actually control, what we don't, and what your exit is. Including the parts that are not sovereign yet." />
 <meta property="og:url" content="https://mysovereign.ai/sovereignty" />
 <meta property="og:site_name" content="SovereignAI" />
+<meta property="og:image" content="https://mysovereign.ai/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Sovereign AI. You own every layer. Runs on your machine, remembers with receipts, proves you can leave." />
+<meta name="twitter:image" content="https://mysovereign.ai/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="The Sovereignty Ledger" />
 <meta name="twitter:description" content="Every layer of the stack, what we control, what we don't, and what your exit is." />
@@ -56,7 +61,7 @@
 
 <main>
   <div class="wrap">
-    <p class="eyebrow">The ledger · our own audit, updated August 2026</p>
+    <p class="eyebrow">The ledger · our own audit, updated December 2026</p>
     <h1 class="serif">The Sovereignty Ledger</h1>
     <p class="lede">"Sovereign AI" is a claim most products make and none audit. This is our audit of ourselves.</p>
 
@@ -118,7 +123,7 @@
             <td><strong>The model</strong></td>
             <td class="s-stop">Borrowed</td>
             <td>Where inference runs, which model, per persona — local Ollama, FreeToken for frontier-class sparse MoE models on the GPU you own, any OpenAI-compatible server, or your own API key. A model's chain-of-thought is shown live and never stored. Before any remote call, exactly what would leave — prompt, memories, excerpts, history — is shown, and every remote answer carries a receipt of how much left and to which host.</td>
-            <td>The weights are someone else's artifact — trained on unknown data with unknown priors, unauditable in practice. Ollama is a de-facto dependency with its own registry; FreeToken is weeks old, NVIDIA-only, and has no request auth (keep it on loopback).</td>
+            <td>The weights are someone else's artifact — trained on unknown data with unknown priors, unauditable in practice. Ollama is a de-facto dependency with its own registry; FreeToken is a young 0.x engine whose supported path is NVIDIA on Linux (AMD is experimental), and its request auth is off unless you start it with an API key (keep it on loopback).</td>
             <td>Models are swappable per persona in minutes; recipes and fine-tuning lineage are portable data.</td>
           </tr>
           <tr>
@@ -194,7 +199,7 @@
       <a href="/#access">GitHub</a>
     </div>
     <p>Own every layer you can. Rent nothing you can&#39;t walk away from. · SovereignAI by Unify Dynamics · fair-source licensed (FSL-1.1-MIT), MIT after two years.</p>
-    <p>This website counts nothing: no analytics, no cookie-less counter, no cross-site tracking. Your SovereignAI instance reports nothing to anyone either.</p>
+    <p>This website counts visits with Vercel Web Analytics: the page, the referrer, a city-level location, the browser and the device type. No cookies, no cross-site tracking, and a visitor’s session is discarded after 24 hours. Your SovereignAI instance reports nothing to anyone, ever.</p>
   </div>
 </footer>
 

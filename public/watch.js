@@ -322,10 +322,10 @@ function drawIgnite(p) {
 
 const RECEIPTS = [
   ['prefers Friday demos', 'added by you'],
-  ['ships on Windows 11', 'from "standup" · llama3.1'],
+  ['ships on Windows 11', 'from "standup" · gemma4:e4b'],
   ['mortgage stays variable', 'added by you'],
   ['gym renews in 29 days', 'from your inbox import'],
-  ['likes terse answers', 'distilled · llama3.1'],
+  ['likes terse answers', 'distilled · gemma4:e4b'],
   ['drinks too much espresso', 'origin unknown'],
 ];
 function drawReceipts(p, now) {

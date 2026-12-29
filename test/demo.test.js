@@ -75,7 +75,7 @@ test('the demo is never a dead end: the site frame goes on top of the app', () =
   for (const [href] of [['/watch'], ['/sovereignty'], ['/playground']]) {
     assert.ok(demo.includes(`'${href}'`), `the frame must still reach ${href}`);
   }
-  assert.match(demo, /paddingTop = '47px'/, 'the app must be pushed clear of the header, not covered by it');
+  assert.match(demo, /paddingTop = `\$\{header\.offsetHeight \|\| 47\}px`/, 'the app must be pushed clear of the header by its measured height, not covered by it');
   // The site's theme script would stamp a data-theme onto a UI that has its
   // own appearance, so the frame is styles only — never that script.
   assert.doesNotMatch(demo, /['"]\/shell\.js['"]/, 'the app must not load the site theme script');

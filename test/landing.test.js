@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { SHELF_CURATED_AT, shelfFit } from '../src/model-shelf.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const html = fs.readFileSync(path.join(root, 'public', 'land.html'), 'utf8');
@@ -130,8 +131,8 @@ test('the supported-today shelf promotes only what ships: dated, six groups, cav
   const band = html.slice(html.indexOf('id="latest"'), html.indexOf('id="week"'));
   assert.equal((band.match(/class="today-group/g) ?? []).length, 6, 'six groups on the shelf');
   // Every chip names a thing that ships — these are the ones the copy elsewhere also claims.
-  for (const chip of ['Ollama', 'FreeToken', 'Claude', 'gpt-oss-120b', 'Qwen3.6-35B-A3B', 'Gemma 4 26B-A4B', 'gpt-oss-20b', 'Nemotron 3.5 Lightning', 'Qwen3.8-27B',
-    'ChatGPT export', 'Claude export', 'Your inbox', 'MCP', 'VS Code', 'JetBrains', 'Browser extension', 'ChatGPT Custom GPT',
+  for (const chip of ['Ollama', 'FreeToken', 'Claude', 'gpt-oss-120b', 'Qwen4-35B-A3B', 'Gemma 4 26B-A4B', 'gpt-oss-20b', 'Nemotron 3.5 Lightning', 'Qwen3.8-27B',
+    'ChatGPT export', 'Claude export', 'Your inbox', 'MCP', 'VS Code', 'JetBrains', 'Browser extension',
     'Docker', 'Single binary', 'Any box over SSH', 'Provenance on every memory', 'Verified export', 'Reasoning shown live']) {
     assert.ok(band.includes(`<b>${chip}`), `the shelf must carry ${chip}`);
   }
@@ -142,6 +143,28 @@ test('the supported-today shelf promotes only what ships: dated, six groups, cav
   assert.doesNotMatch(band, /roadmap|coming soon|planned|Firefox|Safari|iOS|Android/i, 'nothing unshipped on the shelf');
   assert.doesNotMatch(band, /open source/i, 'the core is fair source');
   assert.match(band, /href="\/sovereignty"/, 'the shelf points at the audit that backs it');
+  // Channels their vendors ended or renamed are not promoted under the old name.
+  assert.doesNotMatch(band, /Custom GPT<|Windsurf/, 'retired and renamed channels are off the shelf');
+});
+
+// The chip is marketing; the shelf is code. In August the two disagreed — a
+// chip promised Nemotron 3.5 Lightning on 32 GB while its download was 25 GB.
+// Now every chip that names a RAM figure is tied to the shelf entry it
+// describes, and the figure is computed, not remembered.
+test('a model chip names the RAM the shelf computes, and the date the shelf carries', () => {
+  const band = html.slice(html.indexOf('id="latest"'), html.indexOf('id="week"'));
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const [year, month] = SHELF_CURATED_AT.split('-').map(Number);
+  assert.ok(band.includes(`shelf dated ${months[month - 1]} ${year}`), 'the band is dated like the shelf it describes');
+  const common = [8, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512];
+  const chips = [...band.matchAll(/data-shelf="([^"]+)"><b>[^<]+<\/b><small>([^<]+)<\/small>/g)];
+  assert.ok(chips.length >= 9, 'the large models carry a RAM figure');
+  for (const [, id, text] of chips) {
+    const runsFrom = common.find((gb) => shelfFit(id, { totalMemoryBytes: gb * 1024 ** 3 })?.fit !== 'too-big');
+    assert.ok(shelfFit(id, { totalMemoryBytes: 1024 ** 3 }), `${id} is on the shelf`);
+    assert.ok(text.includes(`from ${runsFrom} GB RAM`), `${id}: the chip says "${text}", the shelf says from ${runsFrom} GB`);
+  }
+  assert.match(band, /smallest common size at which the shelf stops saying <i>needs more RAM<\/i>/, 'the figure is defined where it is used');
 });
 
 // The reviewer take that prompted this: the pages that convinced a skeptic

@@ -5,7 +5,10 @@ import { openai } from './openai.js';
 /**
  * FreeToken — a local MoE inference engine (github.com/FlashML-org/FreeToken)
  * that serves one open-weight model per process on http://127.0.0.1:1919 with
- * an OpenAI-compatible chat API and no request auth of any kind.
+ * an OpenAI-compatible chat API. Request auth is off unless the engine was
+ * started with `--api-key` (or FREETOKEN_API_KEY in its environment, since
+ * FreeToken v0.2.0); then every route except /health wants the key, as
+ * `Authorization: Bearer <key>`, and answers 401 without it.
  *
  * The chat/model-list surface is the OpenAI-compatible one, so those methods
  * are shared with the openai provider (spread below — `this.headers(cfg)`
@@ -14,6 +17,10 @@ import { openai } from './openai.js';
  * stays "ok" while the engine is rebuilding or stopping, so readiness has to
  * read the `maintenance` field too, and a loading engine says how far along
  * it is — which is worth showing instead of a bare "unreachable".
+ *
+ * /health is open even on a keyed engine, so on its own it would report a
+ * server we cannot talk to as healthy. health() therefore makes one more
+ * request, to a route that does want the key, and says so when it is refused.
  */
 export const freetoken = {
   ...openai,
@@ -29,9 +36,45 @@ export const freetoken = {
     } catch {
       body = null;
     }
-    return readFreeTokenHealth(body);
+    const verdict = readFreeTokenHealth(body);
+    const probe = await safeFetch(`${cfg.baseUrl}/v1/models`, { headers: this.headers(cfg), signal: AbortSignal.timeout(3000) });
+    if (probe.status === 401) throw new Error(freeTokenKeyRefusal(cfg));
+    await ensureOk(probe, 'FreeToken');
+    return verdict;
+  },
+
+  async listModels(cfg) {
+    return keyed(cfg, () => openai.listModels.call(this, cfg));
+  },
+
+  async *chatStream(options) {
+    try {
+      yield* openai.chatStream.call(this, options);
+    } catch (err) {
+      throw explainRefusal(options.cfg, err);
+    }
   },
 };
+
+/** What a 401 from a keyed engine means, in terms of what the owner can do about it. */
+export function freeTokenKeyRefusal(cfg) {
+  return cfg?.apiKey
+    ? 'FreeToken refused the API key (401). It was started with a different key: put the one from its --api-key flag or FREETOKEN_API_KEY in Settings → Providers.'
+    : 'FreeToken is serving but wants an API key (401). It was started with --api-key or FREETOKEN_API_KEY: enter the same key in Settings → Providers, or set FREETOKEN_API_KEY for SovereignAI too.';
+}
+
+function explainRefusal(cfg, err) {
+  // ensureOk words a refused request as "<label> error (HTTP 401): …".
+  return /\(HTTP 401\)/.test(String(err?.message ?? '')) ? new Error(freeTokenKeyRefusal(cfg), { cause: err }) : err;
+}
+
+async function keyed(cfg, call) {
+  try {
+    return await call();
+  } catch (err) {
+    throw explainRefusal(cfg, err);
+  }
+}
 
 /**
  * Turn a /health body into the provider's verdict: `{ ok, detail }` when the

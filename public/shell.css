@@ -108,3 +108,12 @@
   .shell-links a { font-size: 0.72rem; }
   .shell-sub { display: none; }
 }
+
+/* A phone cannot fit the brand and eight controls on one line, and letting
+   them wrap wherever they fell left a ragged two-line cluster. Give the
+   brand its own line and the links one tidy row beneath it. */
+@media (max-width: 560px) {
+  .shell-bar .shell-in { flex-wrap: wrap; gap: 8px; padding: 9px 0 10px; }
+  .shell-bar .shell-links { width: 100%; margin-left: 0; flex-wrap: nowrap; justify-content: space-between; gap: 6px; }
+  .shell-bar .shell-cta { padding: 4px 11px; }
+}

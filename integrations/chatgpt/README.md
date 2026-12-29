@@ -1,5 +1,13 @@
 # SovereignAI inside ChatGPT (Custom GPT Actions)
 
+> **Status, December 2026: this channel has ended for most accounts.** OpenAI retired Custom GPTs on
+> December 11, 2026; Enterprise workspaces with an approved deferral keep them until February 28, 2027.
+> OpenAI's migration guidance says GPT custom actions do not transfer, and points to apps and custom MCP
+> servers instead. SovereignAI's MCP server speaks stdio to clients on your own machine, which ChatGPT
+> cannot reach, so there is no supported ChatGPT channel today. The steps below work only in a workspace
+> that still has Custom GPTs. `openapi.yaml` stays because it describes the HTTP API accurately for any
+> client that reads OpenAPI.
+
 Give ChatGPT access to **your** sovereign AI — its memory, knowledge base, and configured models — via a Custom GPT with Actions.
 
 > **Platform constraint:** OpenAI's servers must reach your SovereignAI instance over HTTPS, so you need a public tunnel. SovereignAI's database stays on your machine, but requests and selected context sent through this Action are processed by ChatGPT/OpenAI and your configured model provider. The tunnel is a doorway you control and can close anytime. This is a headless channel: it does not show the customs declaration (the web UI's preview of exactly what leaves before a remote send), so `askSovereign` sends the persona's context without asking.

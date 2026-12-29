@@ -1,0 +1,75 @@
+<!doctype html>
+<!--
+  The source of public/og.png — the card a link to mysovereign.ai unfurls into
+  on LinkedIn, X, Slack, iMessage and the rest.
+
+  It is a page rather than a drawing so that it is set in the same type as the
+  site and can be re-rendered by anyone with a browser: open this file at a
+  1200 × 630 viewport and screenshot it (any headless browser will do, e.g.
+  `chrome --headless --screenshot=public/og.png --window-size=1200,630
+  --hide-scrollbars assets/og-card.html`). Nothing here loads from a network.
+
+  The look is the site's own shell: the grounded dark mass, the terracotta
+  mark, the hero line. One card for every page, on purpose — the thing being
+  shared is the claim, and the claim does not change from page to page.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>SovereignAI — social card</title>
+<style>
+  html, body { margin: 0; }
+  body {
+    width: 1200px; height: 630px; overflow: hidden; position: relative;
+    background: #1b1a18; color: #f0eee6;
+    font-family: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", monospace;
+  }
+  /* The estate, faintly: the same honeycomb the landing draws its map on. */
+  .field { position: absolute; right: -70px; top: -40px; width: 620px; height: 720px; opacity: 0.9; }
+  .pad { position: absolute; inset: 0; padding: 64px 76px; display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 16px; font-size: 27px; font-weight: 700; letter-spacing: 0.02em; }
+  .brand svg { width: 44px; height: 44px; }
+  h1 {
+    font-family: Charter, Georgia, Cambria, "Times New Roman", serif;
+    font-weight: 500; font-size: 98px; line-height: 1.04; letter-spacing: -0.02em;
+    margin: auto 0 0; max-width: 820px;
+  }
+  h1 em { color: #d97757; font-style: italic; }
+  .lede { font-size: 25px; line-height: 1.5; color: #c9c0b6; margin: 30px 0 0; max-width: 800px; }
+  .foot {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-top: 40px; padding-top: 22px; border-top: 1px solid #3a352f;
+    font-size: 21px; color: #a29890; letter-spacing: 0.04em;
+  }
+  .foot b { color: #d97757; font-weight: 700; }
+</style>
+</head>
+<body>
+  <svg class="field" viewBox="0 0 620 720" aria-hidden="true">
+    <defs>
+      <path id="hex" d="M0 -58 50.2 -29 50.2 29 0 58 -50.2 29 -50.2 -29z" />
+    </defs>
+    <g fill="none" stroke="#3a352f" stroke-width="1.5">
+      <use href="#hex" x="310" y="150" /><use href="#hex" x="414" y="150" /><use href="#hex" x="518" y="150" />
+      <use href="#hex" x="258" y="240" /><use href="#hex" x="466" y="240" /><use href="#hex" x="570" y="240" />
+      <use href="#hex" x="206" y="330" /><use href="#hex" x="310" y="330" /><use href="#hex" x="518" y="330" />
+      <use href="#hex" x="258" y="420" /><use href="#hex" x="466" y="420" /><use href="#hex" x="570" y="420" />
+      <use href="#hex" x="310" y="510" /><use href="#hex" x="414" y="510" /><use href="#hex" x="518" y="510" />
+    </g>
+    <g fill="none" stroke="#6b5448" stroke-width="1.5">
+      <use href="#hex" x="362" y="240" /><use href="#hex" x="362" y="420" />
+    </g>
+    <use href="#hex" x="414" y="330" fill="#d97757" />
+    <path fill="#1b1a18" d="M397 309h34v10h-23v7h18v10h-18v7h23v10h-34z" />
+  </svg>
+  <div class="pad">
+    <div class="brand">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#d97757" d="M50 4 90 27v46L50 96 10 73V27z"/><path fill="#1b1a18" d="M34 29h34v10H45v7h18v10H45v7h23v10H34z"/></svg>
+      SovereignAI
+    </div>
+    <h1>Sovereign AI. You own <em>every layer</em>.</h1>
+    <p class="lede">Runs on your machine. Remembers with receipts.<br />Proves you can leave.</p>
+    <div class="foot"><span><b>mysovereign.ai</b></span><span>no account · no cloud required · code you can read</span></div>
+  </div>
+</body>
+</html>

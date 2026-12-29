@@ -1,4 +1,4 @@
-// FreeToken: a local MoE engine served on loopback with no auth. Its chat
+// FreeToken: a local MoE engine served on loopback, keyed only if its owner started it that way. Its chat
 // surface is OpenAI-compatible, so what is pinned here is what is FreeToken's
 // own — the /health readiness rules, the keyless config shape, the doctor's
 // detection of a running-but-disabled engine, and the end-to-end wiring.
@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freetoken } from '../src/providers/freetoken.js';
 import { providers, detectLocalFreeToken } from '../src/providers/index.js';
-import { DEFAULT_CONFIG, ConfigValidationError, loadConfig, mergeConfigUpdate } from '../src/config.js';
+import { DEFAULT_CONFIG, ConfigValidationError, loadConfig, mergeConfigUpdate, redactConfig, scrubPersistedEnvironmentSecrets } from '../src/config.js';
 import { createApp } from '../src/server.js';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -154,7 +154,7 @@ async function seedDoctorHome(t, config) {
 
 // ---- provider unit ----
 
-test('FreeToken is registered as a keyless local provider between Ollama and the remote ones', () => {
+test('FreeToken is registered as a local provider between Ollama and the remote ones, and sends a key only when it has one', () => {
   assert.deepEqual(Object.keys(providers), ['ollama', 'freetoken', 'openai', 'anthropic']);
   assert.equal(freetoken.id, 'freetoken');
   assert.equal(freetoken.label, 'FreeToken');
@@ -162,13 +162,41 @@ test('FreeToken is registered as a keyless local provider between Ollama and the
   assert.equal(freetoken.isConfigured({ enabled: false, baseUrl: 'http://127.0.0.1:1919' }), false);
   assert.equal(freetoken.isConfigured({ enabled: true }), false);
   assert.equal('authorization' in freetoken.headers(cfg), false, 'no key, no auth header');
+  assert.equal(freetoken.headers({ ...cfg, apiKey: 'ft-key' }).authorization, 'Bearer ft-key', 'the scheme FreeToken documents');
+});
+
+test('a keyed FreeToken that refuses us is reported as refused, not as healthy', async () => {
+  // /health stays open on a keyed engine; every other route answers 401.
+  const keyedEngine = (expected) => async (url, init) => {
+    if (url.endsWith('/health')) return jsonResponse(serving);
+    const sent = init?.headers?.authorization;
+    return sent === `Bearer ${expected}` ? jsonResponse({ data: [{ id: 'mock-model' }] }) : jsonResponse({ error: 'unauthorized' }, 401);
+  };
+  await assert.rejects(
+    withFetch(keyedEngine('right'), () => freetoken.health(cfg)),
+    /wants an API key \(401\).*--api-key or FREETOKEN_API_KEY.*Settings → Providers/s
+  );
+  await assert.rejects(
+    withFetch(keyedEngine('right'), () => freetoken.health({ ...cfg, apiKey: 'wrong' })),
+    /refused the API key \(401\)/
+  );
+  await assert.rejects(
+    withFetch(keyedEngine('right'), () => freetoken.listModels(cfg)),
+    /wants an API key \(401\)/
+  );
+  const ok = await withFetch(keyedEngine('right'), () => freetoken.health({ ...cfg, apiKey: 'right' }));
+  assert.equal(ok.ok, true);
+  assert.match(ok.detail, /serving mock-model/);
 });
 
 test('FreeToken health reports the served model and version when the engine is serving', async () => {
+  const asked = [];
   const result = await withFetch(async (url) => {
-    assert.equal(url, 'http://127.0.0.1:1919/health');
-    return jsonResponse(serving);
+    asked.push(url);
+    return jsonResponse(url.endsWith('/health') ? serving : { data: [{ id: 'mock-model' }] });
   }, () => freetoken.health(cfg));
+  // /health for readiness, then one route that would want a key if the engine had one.
+  assert.deepEqual(asked, ['http://127.0.0.1:1919/health', 'http://127.0.0.1:1919/v1/models']);
   assert.equal(result.ok, true);
   assert.match(result.detail, /FreeToken 0\.1\.2 · serving mock-model/);
 });
@@ -274,8 +302,9 @@ test('FreeToken chat streams deltas and never sends an authorization header', as
 
 // ---- config ----
 
-test('FreeToken defaults to disabled on loopback with no key field at all', () => {
-  assert.deepEqual(DEFAULT_CONFIG.providers.freetoken, { enabled: false, baseUrl: 'http://127.0.0.1:1919' });
+test('FreeToken defaults to disabled on loopback with an empty key; Ollama has no key field at all', () => {
+  assert.deepEqual(DEFAULT_CONFIG.providers.freetoken, { enabled: false, baseUrl: 'http://127.0.0.1:1919', apiKey: '' });
+  assert.equal('apiKey' in DEFAULT_CONFIG.providers.ollama, false);
   assert.deepEqual(Object.keys(DEFAULT_CONFIG.providers), ['ollama', 'freetoken', 'openai', 'anthropic']);
 });
 
@@ -284,15 +313,24 @@ test('config accepts FreeToken as a provider and as the default provider', () =>
     providers: { freetoken: { enabled: true, baseUrl: 'http://127.0.0.1:1919/' } },
     defaults: { provider: 'freetoken', model: 'mock-model' },
   });
-  assert.deepEqual(merged.providers.freetoken, { enabled: true, baseUrl: 'http://127.0.0.1:1919' });
+  assert.deepEqual(merged.providers.freetoken, { enabled: true, baseUrl: 'http://127.0.0.1:1919', apiKey: '' });
   assert.equal(merged.defaults.provider, 'freetoken');
-  assert.equal('apiKey' in merged.providers.freetoken, false);
 });
 
-test('config rejects an API key for FreeToken and a metadata address as its endpoint', () => {
+test('config keeps a FreeToken key like any other secret, keeps Ollama keyless, and rejects a metadata address', () => {
+  const keyed = mergeConfigUpdate(DEFAULT_CONFIG, { providers: { freetoken: { apiKey: 'ft-secret-0123456789' } } });
+  assert.equal(keyed.providers.freetoken.apiKey, 'ft-secret-0123456789');
+  const shown = redactConfig(keyed);
+  assert.doesNotMatch(JSON.stringify(shown), /ft-secret-0123456789/, 'the browser gets a mask, never the key');
+  // Saving the settings form back with the mask in the field keeps the real key.
+  const resaved = mergeConfigUpdate(keyed, { providers: { freetoken: { apiKey: shown.providers.freetoken.apiKey } } });
+  assert.equal(resaved.providers.freetoken.apiKey, 'ft-secret-0123456789');
+  // A key that arrived from the environment is not written to disk.
+  const scrubbed = scrubPersistedEnvironmentSecrets(keyed, { FREETOKEN_API_KEY: 'ft-secret-0123456789' });
+  assert.equal(scrubbed.providers.freetoken.apiKey, '');
   assert.throws(
-    () => mergeConfigUpdate(DEFAULT_CONFIG, { providers: { freetoken: { apiKey: 'sk-nope' } } }),
-    (err) => err instanceof ConfigValidationError && /providers\.freetoken contains unknown field "apiKey"/.test(err.message)
+    () => mergeConfigUpdate(DEFAULT_CONFIG, { providers: { ollama: { apiKey: 'sk-nope' } } }),
+    (err) => err instanceof ConfigValidationError && /providers\.ollama contains unknown field "apiKey"/.test(err.message)
   );
   assert.throws(
     () => mergeConfigUpdate(DEFAULT_CONFIG, { providers: { freetoken: { baseUrl: 'http://169.254.169.254' } } }),
@@ -380,7 +418,7 @@ test('the server reports, lists and chats with a FreeToken engine end to end', a
     assert.equal(reply.content, 'hello from FreeToken');
 
     const chatRequest = mock.requests.find((request) => request.path.endsWith('/v1/chat/completions'));
-    assert.equal('authorization' in chatRequest.headers, false, 'nothing secret-shaped leaves for a keyless engine');
+    assert.equal('authorization' in chatRequest.headers, false, 'no key configured, so no auth header is sent');
   } finally {
     await isolated.close();
     await mock.close();

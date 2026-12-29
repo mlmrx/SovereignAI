@@ -85,7 +85,12 @@ export function renderAnswerPage(answer) {
 <meta property="og:description" content="${escapeHtml(description)}" />
 <meta property="og:url" content="${SITE}${route}" />
 <meta property="og:site_name" content="SovereignAI" />
-<meta property="article:published_time" content="${answer.written}" />
+<meta property="article:published_time" content="${answer.written}" />${answer.updated ? `\n<meta property="article:modified_time" content="${answer.updated}" />` : ''}
+<meta property="og:image" content="https://mysovereign.ai/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Sovereign AI. You own every layer. Runs on your machine, remembers with receipts, proves you can leave." />
+<meta name="twitter:image" content="https://mysovereign.ai/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="${escapeHtml(answer.question)}" />
 <meta name="twitter:description" content="${escapeHtml(toPlain(answer.lead))}" />
@@ -112,7 +117,7 @@ export function renderAnswerPage(answer) {
   },
   "keywords": ${JSON.stringify(answer.keywords)},
   "datePublished": "${answer.written}",
-  "dateModified": "${answer.written}",
+  "dateModified": "${answer.updated ?? answer.written}",
   "mainEntityOfPage": "${SITE}${route}",
   "publisher": { "@type": "Organization", "name": "Unify Dynamics", "url": "${SITE}" }
 }
@@ -121,6 +126,8 @@ export function renderAnswerPage(answer) {
   .a-lead { font-size: 1.18rem; line-height: 1.55; border-left: 3px solid var(--terra); padding: 6px 0 6px 18px; margin: 0 0 24px; color: var(--ink); }
   .a-body p { margin: 0 0 16px; line-height: 1.7; }
   .a-body a { color: var(--terra); }
+  .a-fix { border-left: 3px solid var(--terra); padding: 4px 0 4px 16px; margin: 0 0 24px; font-size: 0.92rem; line-height: 1.6; color: var(--dim); }
+  .a-fix strong { color: var(--ink); }
   .a-meta { font-size: 0.82rem; color: var(--dim); margin: -8px 0 24px; letter-spacing: 0.02em; }
   .a-related { border-top: 1px solid var(--rule); margin-top: 34px; padding-top: 18px; }
   .a-related h2 { font-size: 1.05rem; margin: 0 0 10px; }
@@ -157,8 +164,8 @@ export function renderAnswerPage(answer) {
   <article class="wrap">
     <p class="eyebrow"><a href="/answers" style="color:inherit;text-decoration:none">Answers</a> · a straight answer, sourced</p>
     <h1 class="serif">${escapeHtml(answer.question)}</h1>
-    <p class="a-meta">Written ${escapeHtml(answer.written)} · reviewed before publishing · we link or source every claim</p>
-
+    <p class="a-meta">Written ${escapeHtml(answer.written)}${answer.updated ? ` · corrected ${escapeHtml(answer.updated)}` : ''} · reviewed before publishing · we link or source every claim</p>
+${answer.correction ? `    <p class="a-fix"><strong>Corrected ${escapeHtml(answer.updated)}.</strong> ${renderProse(answer.correction)}</p>\n` : ''}
     <p class="a-lead">${renderProse(answer.lead)}</p>
     <div class="a-body">
 ${answer.body.map((p) => `      <p>${renderProse(p)}</p>`).join('\n')}
@@ -205,7 +212,7 @@ ${sources}
       <a href="/#access">GitHub</a>
     </div>
     <p>Own every layer you can. Rent nothing you can&#39;t walk away from. · SovereignAI by Unify Dynamics · fair-source licensed (FSL-1.1-MIT), MIT after two years.</p>
-    <p>This website counts nothing: no analytics, no cookie-less counter, no cross-site tracking. Your SovereignAI instance reports nothing to anyone either.</p>
+    <p>This website counts visits with Vercel Web Analytics: the page, the referrer, a city-level location, the browser and the device type. No cookies, no cross-site tracking, and a visitor’s session is discarded after 24 hours. Your SovereignAI instance reports nothing to anyone, ever.</p>
   </div>
 </footer>
 

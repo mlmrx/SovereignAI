@@ -22,16 +22,16 @@
   const personas = [
     { id: 'p-atlas', name: 'Atlas', description: 'The everyday mind — direct, warm, cites its receipts.', system_prompt: 'You are the user\'s sovereign AI.', provider: null, model: null, temperature: null, use_memory: 1, use_knowledge: 1, created_at: ago(96), updated_at: ago(11) },
     { id: 'p-scribe', name: 'Scribe', description: 'Long-form drafting with the citations left in.', system_prompt: 'You draft carefully.', provider: null, model: null, temperature: 0.4, use_memory: 1, use_knowledge: 1, created_at: ago(90), updated_at: ago(30) },
-    { id: 'p-ledger', name: 'Ledger', description: 'Money, renewals, and contracts. Nothing leaves the house.', system_prompt: 'You are precise about numbers.', provider: 'ollama', model: 'llama3.1:latest', temperature: 0.2, use_memory: 1, use_knowledge: 1, created_at: ago(74), updated_at: ago(6) },
+    { id: 'p-ledger', name: 'Ledger', description: 'Money, renewals, and contracts. Nothing leaves the house.', system_prompt: 'You are precise about numbers.', provider: 'ollama', model: 'gemma4:e4b', temperature: 0.2, use_memory: 1, use_knowledge: 1, created_at: ago(74), updated_at: ago(6) },
   ];
 
   let memories = [
     { id: 'm-1', content: 'Prefers Friday demos with the whole team present.', created_at: ago(37), origin: 'manual', source_conversation_id: null, updated_at: null, author_provider: null, author_model: null },
-    { id: 'm-2', content: 'Ships on Windows 11, tests against WSL Ubuntu before every release.', created_at: ago(31), origin: 'extracted', source_conversation_id: 'c-2', updated_at: null, author_provider: 'ollama', author_model: 'llama3.1:latest' },
-    { id: 'm-3', content: 'Decided in March to keep the mortgage variable — revisit if base rate passes 5%.', created_at: ago(29), origin: 'distilled', source_conversation_id: 'c-3', updated_at: null, author_provider: 'ollama', author_model: 'llama3.1:latest' },
-    { id: 'm-4', content: 'The studio lease renews every March; the notice window is 60 days.', created_at: ago(22), origin: 'distilled', source_conversation_id: 'c-4', updated_at: null, author_provider: 'ollama', author_model: 'llama3.1:latest' },
-    { id: 'm-5', content: 'Wants answers short, with the reasoning shown underneath.', created_at: ago(18), origin: 'extracted', source_conversation_id: 'c-1', updated_at: ago(4), author_provider: 'ollama', author_model: 'llama3.1:latest' },
-    { id: 'm-6', content: 'Allergic to penicillin — noted from the pharmacy import, not from chat.', created_at: ago(15), origin: 'distilled', source_conversation_id: null, updated_at: null, author_provider: 'ollama', author_model: 'llama3.1:latest' },
+    { id: 'm-2', content: 'Ships on Windows 11, tests against WSL Ubuntu before every release.', created_at: ago(31), origin: 'extracted', source_conversation_id: 'c-2', updated_at: null, author_provider: 'ollama', author_model: 'gemma4:e4b' },
+    { id: 'm-3', content: 'Decided in March to keep the mortgage variable — revisit if base rate passes 5%.', created_at: ago(29), origin: 'distilled', source_conversation_id: 'c-3', updated_at: null, author_provider: 'ollama', author_model: 'gemma4:e4b' },
+    { id: 'm-4', content: 'The studio lease renews every March; the notice window is 60 days.', created_at: ago(22), origin: 'distilled', source_conversation_id: 'c-4', updated_at: null, author_provider: 'ollama', author_model: 'gemma4:e4b' },
+    { id: 'm-5', content: 'Wants answers short, with the reasoning shown underneath.', created_at: ago(18), origin: 'extracted', source_conversation_id: 'c-1', updated_at: ago(4), author_provider: 'ollama', author_model: 'gemma4:e4b' },
+    { id: 'm-6', content: 'Allergic to penicillin — noted from the pharmacy import, not from chat.', created_at: ago(15), origin: 'distilled', source_conversation_id: null, updated_at: null, author_provider: 'ollama', author_model: 'gemma4:e4b' },
     { id: 'm-7', content: 'Drinks too much espresso.', created_at: ago(240), origin: null, source_conversation_id: null, updated_at: null, author_provider: null, author_model: null },
     { id: 'm-8', content: 'Nephew\'s birthday is 12 October; he is into model trains this year.', created_at: ago(9), origin: 'manual', source_conversation_id: null, updated_at: null, author_provider: null, author_model: null },
   ];
@@ -55,7 +55,7 @@
   const messages = {
     'c-4': [
       { id: 'x-1', conversation_id: 'c-4', role: 'user', content: 'When does the studio lease renew, and how long is the notice window?', provider: null, model: null, model_digest: null, tokens_in: null, tokens_out: null, created_at: ago(23) },
-      { id: 'x-2', conversation_id: 'c-4', role: 'assistant', content: 'It renews every March, and the notice window is 60 days — so the last useful date to give notice is the end of December.\n\nThat comes from clause 14 of studio-lease-2026.pdf, which I have indexed; the renewal date also matches a reminder that arrived in your inbox import.', provider: 'ollama', model: 'llama3.1:latest', model_digest: 'sha256:46e0c10c039e', tokens_in: 2210, tokens_out: 96, created_at: ago(23) },
+      { id: 'x-2', conversation_id: 'c-4', role: 'assistant', content: 'It renews every March, and the notice window is 60 days — so the last useful date to give notice is the end of December.\n\nThat comes from clause 14 of studio-lease-2026.pdf, which I have indexed; the renewal date also matches a reminder that arrived in your inbox import.', provider: 'ollama', model: 'gemma4:e4b', model_digest: 'sha256:46e0c10c039e', tokens_in: 2210, tokens_out: 96, created_at: ago(23) },
     ],
   };
 
@@ -94,20 +94,20 @@
     '/api/status': {
       name: 'Atlas', version: '0.5.0', uptimeSeconds: 82_400,
       counts: { personas: personas.length, conversations: conversations.length, documents: documents.length, memories: memories.length, training_projects: 1 },
-      defaults: { provider: 'ollama', model: 'llama3.1:latest' },
+      defaults: { provider: 'ollama', model: 'gemma4:e4b' },
       setupComplete: true,
     },
     '/api/config': {
       name: 'Atlas', host: '127.0.0.1', port: 4321, authToken: '••••••••',
       providers: {
         ollama: { enabled: true, baseUrl: 'http://localhost:11434' },
-        freetoken: { enabled: true, baseUrl: 'http://127.0.0.1:1919' },
+        freetoken: { enabled: true, baseUrl: 'http://127.0.0.1:1919', apiKey: '' },
         openai: { enabled: false, baseUrl: 'https://api.openai.com', apiKey: '' },
         anthropic: { enabled: true, baseUrl: 'https://api.anthropic.com', apiKey: '••••••••' },
       },
-      defaults: { provider: 'ollama', model: 'llama3.1:latest' },
+      defaults: { provider: 'ollama', model: 'gemma4:e4b' },
       embeddings: { provider: 'ollama', model: 'nomic-embed-text' },
-      memory: { autoExtract: true, extractLocalOnly: true, extractionModel: 'llama3.1:latest' },
+      memory: { autoExtract: true, extractLocalOnly: true, extractionModel: 'gemma4:e4b' },
       privacy: { outgoingPreview: 'ask', outgoingPreviewTrusted: [] },
       training: { enabled: false, baseUrl: 'http://127.0.0.1:7331', authToken: '', allowRemote: false, allowInsecurePrivateNetwork: false },
       limits: { historyChars: 24_000, ragChunks: 6, maxTokens: 32_000 },
@@ -125,18 +125,18 @@
     '/api/documents': documents,
     '/api/life': lifeRecords,
     '/api/providers': [
-      { id: 'ollama', label: 'Ollama', enabled: true, configured: true, local: true, ok: true, detail: 'Ollama 0.6.6 · 3 models' },
-      { id: 'freetoken', label: 'FreeToken', enabled: true, configured: true, local: true, ok: true, detail: 'FreeToken 0.1.2 · serving gemma-4-26B-A4B-it' },
+      { id: 'ollama', label: 'Ollama', enabled: true, configured: true, local: true, ok: true, detail: 'Ollama 0.40.26 · 3 models' },
+      { id: 'freetoken', label: 'FreeToken', enabled: true, configured: true, local: true, ok: true, detail: 'FreeToken 0.2.5 · serving gemma-4-26B-A4B-it' },
       { id: 'openai', label: 'OpenAI-compatible', enabled: false, configured: false, local: false },
       { id: 'anthropic', label: 'Anthropic (Claude)', enabled: true, configured: true, local: false, ok: true, detail: 'key present' },
     ],
     '/api/models': [{ provider: 'ollama', models: [
-      { id: 'llama3.1:latest', label: 'llama3.1:latest', digest: '46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e' },
-      { id: 'deepseek-r1:8b', label: 'deepseek-r1:8b', digest: '28f8fd6cdc677661426adab9338ce3c013d7e69a5bea9e704b36418a2f4ef7cf' },
+      { id: 'gemma4:e4b', label: 'gemma4:e4b', digest: '46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e' },
+      { id: 'granite4.2:8b', label: 'granite4.2:8b', digest: '28f8fd6cdc677661426adab9338ce3c013d7e69a5bea9e704b36418a2f4ef7cf' },
       { id: 'nomic-embed-text:latest', label: 'nomic-embed-text:latest', digest: '0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947ec8f4d0d0c0e' },
     ] }],
     '/api/model-recipes': [
-      { id: 'r-1', name: 'atlas-terse', base: 'llama3.1:latest', status: 'built', created_at: ago(20) },
+      { id: 'r-1', name: 'atlas-terse', base: 'gemma4:e4b', status: 'built', created_at: ago(20) },
     ],
     '/api/portfolio': { markdown: '# Atlas — portfolio\n\n_A seed crystal of this workspace: memories with provenance, personas, and a knowledge inventory. Paste it into any AI you will ever use._\n\n## Memories (8)\n' + memories.map((m) => `- ${m.content} _(${m.origin || 'origin unknown'})_`).join('\n') },
     '/api/search': [
@@ -148,51 +148,56 @@
     // sees them — generated from the real sizing rules, not hand-tuned. Before
     // these existed the demo answered {} and the shelf threw a TypeError.
     '/api/model-shelf': {
-      curatedAt: '2026-08',
-      note: 'A dated, opinionated starter shelf — not a leaderboard. The landscape churns monthly: verify current versions and licenses on Hugging Face before relying on an entry. Weight licenses belong to their publishers.',
+      curatedAt: '2026-12',
+      note: 'A dated, opinionated starter shelf — not a leaderboard. The landscape churns monthly: verify current versions and licenses on Hugging Face before relying on an entry. Weight licenses belong to their publishers. Sizes are the Ollama library’s Q4 downloads where it lists one and a rule of thumb otherwise; the newest Ollama tags here need Ollama 0.40.25 or later.',
       sizedAgainst: 'this machine',
       gpu: { vramGB: 8, name: 'NVIDIA GeForce RTX 4060', vendor: 'nvidia', unifiedMemory: false, source: 'nvidia-smi' },
       roles: [
         { role: 'everyday-chat', label: 'Everyday chat', job: 'The default local brain: general questions, drafting, summarizing.', models: [
-          { base: 'gemma3:4b', hf: 'google/gemma-3-4b-it', paramsB: 4, license: 'Gemma Terms of Use (Google — use restrictions apply)', why: 'Best small all-rounder of its generation; strong multilingual.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 2.4, fit: 'fits', engineEnabled: null },
-          { base: 'qwen3:8b', hf: 'Qwen/Qwen3-8B', paramsB: 8, license: 'Apache-2.0', why: 'Stronger reasoning headroom when you have the RAM; permissive license.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 4.8, fit: 'fits', engineEnabled: null },
-          { base: 'llama3.2:3b', hf: 'meta-llama/Llama-3.2-3B-Instruct', paramsB: 3, license: 'Llama Community License (Meta)', why: 'Reliable, widely fine-tuned baseline with a huge ecosystem.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 1.8, fit: 'fits', engineEnabled: null },
+          { base: 'gemma4:e4b', hf: 'google/gemma-4-E4B-it', paramsB: 8, downloadGB: 6.6, license: 'Apache-2.0', why: 'Google’s small Gemma 4, under Apache-2.0 where Gemma 3 carried use restrictions: image input, a 128K context, 140+ languages. Its card counts 4.5B effective parameters, 8B with embeddings — and the 8B is what you download.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 6.6, sizedBy: 'download', fit: 'fits', engineEnabled: null },
+          { base: 'qwen3.5:9b', hf: 'Qwen/Qwen3.5-9B', paramsB: 9, downloadGB: 6.6, license: 'Apache-2.0', why: 'More headroom when you have the RAM: thinking on by default, image input, a 262K native context.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 6.6, sizedBy: 'download', fit: 'fits', engineEnabled: null },
+          { base: 'granite4.2:3b', hf: 'ibm-granite/granite-4.2-3b', paramsB: 3, downloadGB: 2.2, license: 'Apache-2.0', why: 'IBM’s small text model for modest machines: a 128K context, and thinking you can turn down or off.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 2.2, sizedBy: 'download', fit: 'fits', engineEnabled: null },
         ] },
         { role: 'memory-cognition', label: 'Memory & cognition', job: 'The model that WRITES your memory: auto-extraction and distillation. Small, fast, and local — pair it with \'cognition stays home\'.', models: [
-          { base: 'qwen3:4b', hf: 'Qwen/Qwen3-4B', paramsB: 4, license: 'Apache-2.0', why: 'Follows the extraction format reliably; cheap enough to run per exchange.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 2.4, fit: 'fits', engineEnabled: null },
-          { base: 'llama3.2:1b', hf: 'meta-llama/Llama-3.2-1B-Instruct', paramsB: 1, license: 'Llama Community License (Meta)', why: 'Runs on anything; good enough for fact extraction on modest machines.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 0.6, fit: 'fits', engineEnabled: null },
-          { base: 'hf.co/LiquidAI/LFM2.5-2.6B-GGUF', hf: 'LiquidAI/LFM2.5-2.6B-GGUF', paramsB: 2.6, license: 'LFM Open License v1.0 (custom — commercial use only under US$10M annual revenue; read it)', why: 'Liquid AI’s hybrid on-device architecture with a 131K context; its card cites ~113 tokens/s on a Ryzen CPU in about 2.5 GB.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 1.6, fit: 'fits', engineEnabled: null },
+          { base: 'qwen3.5:2b', hf: 'Qwen/Qwen3.5-2B', paramsB: 2, downloadGB: 1.9, license: 'Apache-2.0', why: 'Small, permissive, and non-thinking by default per its card — the right shape for a job that runs after every exchange.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 1.9, sizedBy: 'download', fit: 'fits', engineEnabled: null },
+          { base: 'qwen3.5:4b', hf: 'Qwen/Qwen3.5-4B', paramsB: 4, downloadGB: 3.3, license: 'Apache-2.0', why: 'The step up when the 2B misses nuance. Thinking is on by default, so each pass takes longer.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 3.3, sizedBy: 'download', fit: 'fits', engineEnabled: null },
+          { base: 'lfm3:1.7b', hf: 'LiquidAI/LFM3-1.7B', paramsB: 1.7, downloadGB: 1.1, license: 'LFM Open License v1.0 (custom — commercial use only under US$10M annual revenue; read it)', why: 'Liquid AI’s on-device model: a 256K context, built for tool calling and structured output. Reasoning is on by default, and its own card says switching it off “can be inconsistent”.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 1.1, sizedBy: 'download', fit: 'fits', engineEnabled: null },
         ] },
         { role: 'reasoning', label: 'Reasoning & analysis', job: 'Multi-step thinking on your own hardware: plans, math, tricky questions.', models: [
-          { base: 'qwen3.8:27b', hf: 'Qwen/Qwen3.8-27B', paramsB: 27, license: 'Apache-2.0', why: 'The strongest open dense model a 32 GB machine can run at Q4 (tight there, comfortable from 48): thinking mode, image and video input, 262K native context. The model Perplexity’s Portable Computer runs locally at launch.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 16.2, fit: 'tight', engineEnabled: null },
-          { base: 'deepseek-r1:7b', hf: 'deepseek-ai/DeepSeek-R1-Distill-Qwen-7B', paramsB: 7, license: 'MIT', why: 'Frontier reasoning distilled into a laptop-sized model.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 4.2, fit: 'fits', engineEnabled: null },
-          { base: 'phi4-mini', hf: 'microsoft/Phi-4-mini-instruct', paramsB: 3.8, license: 'MIT', why: 'Punches far above its size on structured reasoning; MIT weights.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 2.3, fit: 'fits', engineEnabled: null },
+          { base: 'qwen3.8:27b', hf: 'Qwen/Qwen3.8-27B', paramsB: 27, downloadGB: 18, license: 'Apache-2.0', why: 'Still the newest dense Qwen: thinking mode, image input, a 262K native context. An 18 GB download at Q4 — tight on a 32 GB machine, comfortable from 48.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 18, sizedBy: 'download', fit: 'tight', engineEnabled: null },
+          { base: 'muse-glimmer-1.5:30b', hf: 'meta-models/Muse-Glimmer-1.5-30B', paramsB: 29.6, downloadGB: 19, license: 'Apache-2.0', why: 'Meta’s open dense model, published December 2026: text, image and video in, a context past a million tokens, reasoning effort you set per request. 19 GB at Q4 — the edge of what 32 GB holds.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 19, sizedBy: 'download', fit: 'tight', engineEnabled: null },
+          { base: 'granite4.2:8b', hf: 'ibm-granite/granite-4.2-8b', paramsB: 8, downloadGB: 5.3, license: 'Apache-2.0', why: 'The mid-size step for a 16 GB machine: text only, a 128K context, full thinking by default.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 5.3, sizedBy: 'download', fit: 'fits', engineEnabled: null },
+          { base: 'phi4-mini', hf: 'microsoft/Phi-4-mini-instruct', paramsB: 3.8, downloadGB: 2.5, license: 'MIT', why: 'Structured reasoning in 3.8B parameters, MIT weights. An older pick that stays because nothing has replaced it: no Phi-5 has shipped.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 2.5, sizedBy: 'download', fit: 'fits', engineEnabled: null },
         ] },
         { role: 'coding', label: 'Coding', job: 'Code completion and questions inside the editor integrations.', models: [
-          { base: 'qwen2.5-coder:7b', hf: 'Qwen/Qwen2.5-Coder-7B-Instruct', paramsB: 7, license: 'Apache-2.0', why: 'The strongest small code model of its generation.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 4.2, fit: 'fits', engineEnabled: null },
-          { base: 'qwen2.5-coder:1.5b', hf: 'Qwen/Qwen2.5-Coder-1.5B-Instruct', paramsB: 1.5, license: 'Apache-2.0', why: 'Fast-enough completions on machines without a GPU.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 0.9, fit: 'fits', engineEnabled: null },
+          { base: 'qwen2.5-coder:7b', hf: 'Qwen/Qwen2.5-Coder-7B-Instruct', paramsB: 7.6, downloadGB: 4.7, license: 'Apache-2.0', why: 'From 2024 and still the small dedicated code model here: Qwen has shipped no smaller coder since.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 4.7, sizedBy: 'download', fit: 'fits', engineEnabled: null },
+          { base: 'qwen2.5-coder:1.5b', hf: 'Qwen/Qwen2.5-Coder-1.5B-Instruct', paramsB: 1.5, downloadGB: 1, license: 'Apache-2.0', why: 'Fast-enough completions on machines without a GPU.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 1, sizedBy: 'download', fit: 'fits', engineEnabled: null },
+          { base: 'devstral-small-2:24b', hf: 'mistralai/Devstral-Small-2-24B-Instruct-2512', paramsB: 24, downloadGB: 15, license: 'Apache-2.0', why: 'Mistral’s coding-agent model, for when you have the memory: a 256K context and image input. 15 GB at Q4 — tight on 32 GB.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 15, sizedBy: 'download', fit: 'tight', engineEnabled: null },
         ] },
         { role: 'embeddings', label: 'Embeddings (semantic search)', job: 'Powers knowledge retrieval. Set it under Settings → Knowledge embeddings; BM25 keyword search always works without it.', models: [
-          { base: 'nomic-embed-text', hf: 'nomic-ai/nomic-embed-text-v1.5', paramsB: 0.14, license: 'Apache-2.0', why: 'The default: small, solid, permissive.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 0.1, fit: 'fits', engineEnabled: null },
-          { base: 'bge-m3', hf: 'BAAI/bge-m3', paramsB: 0.57, license: 'MIT', why: 'Stronger multilingual retrieval when your documents aren’t only English.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 0.3, fit: 'fits', engineEnabled: null },
+          { base: 'nomic-embed-text', hf: 'nomic-ai/nomic-embed-text-v1.5', paramsB: 0.14, downloadGB: 0.3, license: 'Apache-2.0', why: 'The default: small, solid, permissive.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 0.3, sizedBy: 'download', fit: 'fits', engineEnabled: null },
+          { base: 'embeddinggemma-2:270m', hf: 'google/embeddinggemma-2', paramsB: 0.27, downloadGB: 0.4, license: 'Apache-2.0', why: 'Google’s 2026 embedder in its text-only size: 100+ languages, an 8K-token window per its card, 768 dimensions you can truncate.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 0.4, sizedBy: 'download', fit: 'fits', engineEnabled: null },
+          { base: 'bge-m3', hf: 'BAAI/bge-m3', paramsB: 0.57, downloadGB: 1.2, license: 'MIT', why: 'Stronger multilingual retrieval when your documents aren’t only English.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 1.2, sizedBy: 'download', fit: 'fits', engineEnabled: null },
         ] },
         { role: 'vision', label: 'Vision (experimental)', job: 'Describe or read images locally.', models: [
-          { base: 'moondream', hf: 'vikhyatk/moondream2', paramsB: 1.9, license: 'Apache-2.0', why: 'Tiny image understanding that runs anywhere.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 1.1, fit: 'fits', engineEnabled: null },
-          { base: 'gemma3:12b', hf: 'google/gemma-3-12b-it', paramsB: 12, license: 'Gemma Terms of Use (Google — use restrictions apply)', why: 'Multimodal chat with real quality, if you have the RAM.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 7.2, fit: 'fits', engineEnabled: null },
+          { base: 'minicpm-v4.6:1b', hf: 'openbmb/MiniCPM-V-4.6', paramsB: 1.3, downloadGB: 1.6, license: 'Apache-2.0', why: 'Small image understanding in a 1.6 GB download. It takes the place of moondream, which the Ollama library last updated two years ago.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 1.6, sizedBy: 'download', fit: 'fits', engineEnabled: null },
+          { base: 'gemma4:12b', hf: 'google/gemma-4-12B-it', paramsB: 12, downloadGB: 8, license: 'Apache-2.0', why: 'Multimodal chat with real quality: image input, a 256K context, configurable thinking. Tight on 16 GB, comfortable from 24.', architecture: 'dense', engine: 'ollama', approxGBAtQ4: 8, sizedBy: 'download', fit: 'fits', engineEnabled: null },
         ] },
-        { role: 'frontier-moe', label: 'Frontier-class, locally (sparse MoE)', engine: 'freetoken', job: 'Big sparse models on one gaming GPU plus host RAM: the experts live in RAM and only the few active per token hit the GPU. Served by FreeToken (one entry ships as GGUF and Ollama pulls it directly) — pick one as your default model rather than as a recipe base.', models: [
-          { base: 'Qwen/Qwen3.6-35B-A3B', hf: 'Qwen/Qwen3.6-35B-A3B', paramsB: 35, activeParamsB: 3, architecture: 'moe', license: 'Apache-2.0', why: 'The model FreeToken was built around: 35B of knowledge, about 3B active per token — comfortable from 48 GB of RAM, borderline at 32.', engine: 'freetoken', approxGBAtQ4: 21, fit: 'too-big', engineEnabled: true, approxActiveGBAtQ4: 1.8, gpuFit: 'fits' },
-          { base: 'openai/gpt-oss-20b', hf: 'openai/gpt-oss-20b', paramsB: 21, activeParamsB: 3.6, architecture: 'moe', license: 'Apache-2.0', why: 'OpenAI’s open-weight reasoning model in its native MXFP4 — about 13 GB on disk, with real chain-of-thought.', engine: 'freetoken', approxGBAtQ4: 12.6, fit: 'fits', engineEnabled: true, approxActiveGBAtQ4: 2.2, gpuFit: 'fits' },
-          { base: 'google/gemma-4-26B-A4B-it', hf: 'google/gemma-4-26B-A4B-it', paramsB: 25.2, activeParamsB: 3.8, architecture: 'moe', license: 'Apache-2.0', why: 'Google’s sparse Gemma 4: strong multilingual chat; multimodal upstream, served text-only here.', engine: 'freetoken', approxGBAtQ4: 15.1, fit: 'tight', engineEnabled: true, approxActiveGBAtQ4: 2.3, gpuFit: 'fits' },
-          { base: 'nemotron-3.5-lightning:30b', hf: 'nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16', paramsB: 30, activeParamsB: 3, architecture: 'moe', engine: 'ollama', license: 'OpenMDW-1.1 (commercial use allowed)', why: 'NVIDIA’s sparse hybrid (Mamba-2, attention, and MoE layers): 30B of experts, 3B active per token, a 1M context — the first frontier-tier sparse model Ollama pulls directly. About 18 GB at Q4 by our rule, so 32 GB of RAM is tight and 48 comfortable.', approxGBAtQ4: 18, fit: 'tight', engineEnabled: null, approxActiveGBAtQ4: 1.8, gpuFit: null },
-          { base: 'openai/gpt-oss-120b', hf: 'openai/gpt-oss-120b', paramsB: 117, activeParamsB: 5.1, architecture: 'moe', license: 'Apache-2.0', why: 'Near-frontier reasoning on a single desktop GPU — its experts are ~70 GB at Q4, and every one of them must live in host RAM.', engine: 'freetoken', approxGBAtQ4: 70.2, fit: 'too-big', engineEnabled: true, approxActiveGBAtQ4: 3.1, gpuFit: 'fits' },
+        { role: 'frontier-moe', label: 'Frontier-class, locally (sparse MoE)', engine: 'freetoken', job: 'Big sparse models on one gaming GPU plus host RAM: the experts live in RAM and only the few active per token hit the GPU. Served by FreeToken, except the entries marked Ollama, which ship as GGUF and Ollama pulls directly — pick one as your default model rather than as a recipe base.', models: [
+          { base: 'Qwen/Qwen4-35B-A3B', hf: 'Qwen/Qwen4-35B-A3B', paramsB: 35, activeParamsB: 3, architecture: 'moe', license: 'Apache-2.0', why: 'Alibaba’s December 2026 sparse model: 35B of experts with about 3B active per token, a million-token native context, image input. It also carries a 20B n-gram embedding table, about 19 GiB, which FreeToken reads from disk instead of holding in RAM — so it sizes like a 35B model: comfortable from 48 GB, borderline at 32.', engine: 'freetoken', approxGBAtQ4: 21, sizedBy: 'rule', fit: 'too-big', engineEnabled: true, approxActiveGBAtQ4: 1.8, gpuFit: 'fits' },
+          { base: 'openai/gpt-oss-20b', hf: 'openai/gpt-oss-20b', paramsB: 21, activeParamsB: 3.6, architecture: 'moe', license: 'Apache-2.0', why: 'OpenAI’s open-weight reasoning model in its native MXFP4 — about 13 GB on disk, with real chain-of-thought.', engine: 'freetoken', approxGBAtQ4: 12.6, sizedBy: 'rule', fit: 'fits', engineEnabled: true, approxActiveGBAtQ4: 2.2, gpuFit: 'fits' },
+          { base: 'google/gemma-4-26B-A4B-it', hf: 'google/gemma-4-26B-A4B-it', paramsB: 25.2, activeParamsB: 3.8, architecture: 'moe', license: 'Apache-2.0', why: 'Google’s sparse Gemma 4: strong multilingual chat, and FreeToken serves its image input as well as its text.', engine: 'freetoken', approxGBAtQ4: 15.1, sizedBy: 'rule', fit: 'tight', engineEnabled: true, approxActiveGBAtQ4: 2.3, gpuFit: 'fits' },
+          { base: 'openai/gpt-oss-120b', hf: 'openai/gpt-oss-120b', paramsB: 117, activeParamsB: 5.1, architecture: 'moe', license: 'Apache-2.0', why: 'Near-frontier reasoning on a single desktop GPU — its experts are ~70 GB at Q4, and every one of them must live in host RAM.', engine: 'freetoken', approxGBAtQ4: 70.2, sizedBy: 'rule', fit: 'too-big', engineEnabled: true, approxActiveGBAtQ4: 3.1, gpuFit: 'fits' },
+          { base: 'qwen4:35b-a3b', hf: 'Qwen/Qwen4-35B-A3B', paramsB: 35, activeParamsB: 3, downloadGB: 37, architecture: 'moe', engine: 'ollama', license: 'Apache-2.0', why: 'The same Qwen4 as Ollama pulls it: one 37 GB download with the embedding table included, sized here as if all of it must stay resident — tight on 64 GB of RAM, comfortable from 96.', approxGBAtQ4: 37, sizedBy: 'download', fit: 'too-big', engineEnabled: null, approxActiveGBAtQ4: 1.8, gpuFit: null },
+          { base: 'nemotron-3.5-lightning:30b', hf: 'nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16', paramsB: 30, activeParamsB: 3, downloadGB: 25, architecture: 'moe', engine: 'ollama', license: 'OpenMDW-1.1 (commercial use allowed)', why: 'NVIDIA’s sparse hybrid (Mamba-2, attention, and MoE layers): 30B of experts, 3B active per token, a context of up to 1M tokens. Its Q4 build is a 25 GB download — more than its parameter count suggests — so 48 GB of RAM is tight and 64 comfortable.', approxGBAtQ4: 25, sizedBy: 'download', fit: 'too-big', engineEnabled: null, approxActiveGBAtQ4: 1.8, gpuFit: null },
+          { base: 'lfm2.5:24b', hf: 'LiquidAI/LFM2.5-24B-A2B', paramsB: 24, activeParamsB: 2.45, downloadGB: 15, architecture: 'moe', engine: 'ollama', license: 'LFM Open License v1.0 (custom — commercial use only under US$10M annual revenue; read it)', why: 'Liquid AI’s sparse model, the lightest on this tier: 24B total with about 2.5B active per token, text only, and it always thinks before it answers. 15 GB at Q4 — tight on 32 GB.', approxGBAtQ4: 15, sizedBy: 'download', fit: 'tight', engineEnabled: null, approxActiveGBAtQ4: 1.5, gpuFit: null },
         ] },
       ],
     },
     '/api/model-recommendation': {
       hardware: { totalMemoryGB: 32 },
       corpus: { documents: 4, totalDocumentChars: 182400, memories: 8 },
-      modelFit: { applies: true, totalMemoryGB: 32, budgetGB: 19.2, quant: 'Q4_K_M', approxParamsB: 32, label: '~32B at Q4_K_M', reasoning: 'This device reports 32 GB of memory. Reserving headroom for the OS, this app, and the context window, roughly 19.2 GB is usable for model weights — comfortable for a ~32B model at Q4_K_M. Larger context windows or running other memory-heavy apps at the same time will eat into this.' },
+      modelFit: { applies: true, totalMemoryGB: 32, budgetGB: 19.2, quant: 'Q4_K_M', approxParamsB: 32, label: '~32B at Q4_K_M', reasoning: 'This device reports 32 GB of memory. Reserving headroom for the OS, this app, and the context window, roughly 19.2 GB is usable for model weights — room for a model of up to about 32B at Q4_K_M. That is the ceiling, not the comfortable size: the starter shelf marks each entry as fitting, tight, or too big for this machine, from its real download where one is listed. Larger context windows or running other memory-heavy apps at the same time will eat into this.' },
       fineTuning: { suggested: false, exampleCount: 0, reasoning: 'No approved training dataset yet. Retrieval (knowledge base + memory) already covers most personalization — Fine-Tuning Studio is worth it once you have a reviewed, locked set of examples that show the model *how* to respond, not just facts for it to draw on.' },
       gpu: { vramGB: 8, name: 'NVIDIA GeForce RTX 4060', vendor: 'nvidia', unifiedMemory: false, source: 'nvidia-smi' },
       sparseFit: { applies: true, largest: { base: 'google/gemma-4-26B-A4B-it', paramsB: 25.2, activeParamsB: 3.8 }, reasoning: 'Sparse (MoE) models change the ceiling: with FreeToken, this machine’s 32 GB of RAM can hold the experts of google/gemma-4-26B-A4B-it (25.2B total) while the 8 GB GPU runs the ~3.8B active set. See the frontier tier on the starter shelf.' },
@@ -220,7 +225,7 @@
         { id: 'm-2', content: 'Ships on Windows 11, tests against WSL Ubuntu before every release.' },
         { id: 'm-7', content: 'Drinks too much espresso.' },
       ],
-      text: 'I hold **8 durable memories** about you, and each one can answer *says who?*\n\nTwo examples, both cited beside this answer. One was extracted from a conversation and names the model that wrote it — `ollama/llama3.1`. The other predates provenance tracking entirely, so it honestly reads **origin unknown**; we refuse to backfill a plausible guess.\n\nOpen **Memory** in the sidebar to see all eight with their receipts, and strike any of them. Striking zeroes the bytes on disk — in a real install, not here.',
+      text: 'I hold **8 durable memories** about you, and each one can answer *says who?*\n\nTwo examples, both cited beside this answer. One was extracted from a conversation and names the model that wrote it — `ollama/gemma4:e4b`. The other predates provenance tracking entirely, so it honestly reads **origin unknown**; we refuse to backfill a plausible guess.\n\nOpen **Memory** in the sidebar to see all eight with their receipts, and strike any of them. Striking zeroes the bytes on disk — in a real install, not here.',
     },
     {
       match: /.*/,
@@ -257,7 +262,7 @@
       conversationTitle: (body.message || 'New conversation').slice(0, 48),
       persona: persona.name,
       provider: 'ollama',
-      model: 'llama3.1:latest',
+      model: 'gemma4:e4b',
       sources: answer.sources,
       memories: answer.memories,
       // Local provider: nothing left the machine, so there is no receipt.
@@ -288,7 +293,7 @@
     const chars = context.reduce((sum, m) => sum + m.content.length, 0);
     return {
       provider: { id: 'ollama', label: 'Ollama', local: true, host: 'localhost:11434' },
-      model: 'llama3.1:latest',
+      model: 'gemma4:e4b',
       parts: {
         system,
         memories: answer.memories,
@@ -297,7 +302,7 @@
         message,
       },
       totals: { chars, bytes: new TextEncoder().encode(JSON.stringify(context)).length, approxTokens: Math.ceil(chars / 4), messages: context.length },
-      extraction: { provider: 'ollama', model: 'llama3.1:latest', local: true },
+      extraction: { provider: 'ollama', model: 'gemma4:e4b', local: true },
     };
   }
 
@@ -372,6 +377,17 @@
     link.href = '/shell.css';
     document.head.appendChild(link);
 
+    // The same visit counter the rest of the site loads from shell.js, which
+    // this page deliberately does not load. It is reached only on the public
+    // host (everything below the guard at the top of this file is), and the
+    // bar at the bottom of the page says it is counting.
+    if (/(^|\.)mysovereign\.ai$/.test(location.hostname)) {
+      const counter = document.createElement('script');
+      counter.defer = true;
+      counter.src = '/_vercel/insights/script.js';
+      document.head.appendChild(counter);
+    }
+
     const header = document.createElement('header');
     header.className = 'shell-bar';
     header.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9998';
@@ -402,6 +418,7 @@
     inner.append(brand, nav);
     header.appendChild(inner);
     document.body.prepend(header);
+    return { header, stylesheet: link };
   }
 
   /* ---------------- say what this is, unmissably ---------------- */
@@ -410,22 +427,32 @@
     bar.setAttribute('role', 'status');
     bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9998;display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;padding:9px 16px;background:var(--shell-mass);border-top:1px solid var(--shell-terra);color:var(--shell-ink);font:12.5px/1.5 ui-monospace,Consolas,monospace';
     const label = document.createElement('span');
-    label.innerHTML = '<b style="color:var(--shell-terra)">how it works</b> — the real interface, an invented workspace. No server behind this page.';
+    label.innerHTML = '<b style="color:var(--shell-terra)">how it works</b> — the real interface, an invented workspace. No server behind this page. Visits are counted, without cookies.';
     const back = document.createElement('a');
     back.href = '/playground';
     back.textContent = '⬡ more of the playground';
     back.style.cssText = 'color:var(--shell-dim);text-decoration:none';
     bar.append(label, back);
     document.body.appendChild(bar);
+    return bar;
   }
 
   addEventListener('DOMContentLoaded', () => {
-    siteHeader();
-    honestyBar();
+    const { header, stylesheet } = siteHeader();
+    const bar = honestyBar();
     // The app sizes itself to the viewport, so give the two bars their room
-    // out of the body box rather than letting them cover the interface.
+    // out of the body box rather than letting them cover the interface. Both
+    // bars wrap onto a second line on a phone, so their room is measured
+    // rather than assumed: a fixed 47px left the app's top edge under the
+    // header at narrow widths.
     document.body.style.boxSizing = 'border-box';
-    document.body.style.paddingTop = '47px';
-    document.body.style.paddingBottom = '40px';
+    const fit = () => {
+      document.body.style.paddingTop = `${header.offsetHeight || 47}px`;
+      document.body.style.paddingBottom = `${bar.offsetHeight || 40}px`;
+    };
+    fit();
+    stylesheet.addEventListener('load', fit);
+    addEventListener('load', fit);
+    addEventListener('resize', fit);
   });
 })();

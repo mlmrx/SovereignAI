@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 
 const root = path.resolve(import.meta.dirname, '..');
 const pub = (file) => fs.readFileSync(path.join(root, 'public', file), 'utf8');
@@ -212,33 +213,76 @@ test('one shell frames every page: same header, same footer, same theme control'
   assert.doesNotMatch(pub('land.js'), /theme-menu|localStorage\.setItem\('sovereign-theme'/, 'the landing must not keep a second theme system');
 });
 
-// The site claimed to count visits with Vercel Web Analytics. Analytics was
-// never enabled on the project, so /_vercel/insights/script.js answered 404 as
-// text/plain and — with nosniff set — every page logged a refused-script error
-// while the footer described a counter that had never once run. On a site
-// whose footer says "we'd rather say so than be caught", that is the one bug
-// that matters most. The script is gone and the copy says what is true.
+// What this site counts, and the sentence that says so, travel together.
 //
-// If the counter is ever switched on, this test is the place to turn around:
-// re-require the script tag and restore the disclosure in the same commit.
-test('the site tells the truth about what it counts, and loads nothing that 404s', () => {
+// History, because it explains the shape of this test. In August 2026 the
+// pages claimed a Vercel Web Analytics counter that had never been enabled:
+// the script answered 404 as text/plain, nosniff refused it, and the footer
+// described a counter that had never once run. The tag came out and the copy
+// said "counts nothing". In December 2026 Analytics was switched on for the
+// project, so the tag is back — and the rule is the same one in both
+// directions: a page may not claim a counter it does not load, and may not
+// load a counter it does not disclose.
+//
+// The tag lives in exactly two files, both guarded to the public host,
+// because every file under public/ is also served by a running instance, and
+// an instance asks nobody for anything.
+const COUNTER = '/_vercel/insights/script.js';
+
+function runShell(hostname) {
+  const appended = [];
+  const element = () => ({ style: {}, dataset: {}, setAttribute() {}, append() {}, appendChild() {}, addEventListener() {}, classList: { toggle() {} } });
+  const document = {
+    readyState: 'loading',
+    documentElement: { dataset: {} },
+    head: { appendChild: (node) => appended.push(node) },
+    createElement: (tag) => ({ ...element(), tag }),
+    createTextNode: () => ({}),
+    querySelectorAll: () => [],
+    addEventListener() {},
+  };
+  const context = { document, location: { hostname, pathname: '/', search: '' }, localStorage: { getItem: () => null, setItem() {} }, URLSearchParams, window: {} };
+  vm.runInNewContext(pub('shell.js'), context);
+  return appended.filter((node) => node.tag === 'script').map((node) => node.src);
+}
+
+test('the site says what it counts, and counts only where it says so', () => {
   for (const [file] of PAGES) {
     const html = pub(file);
-    assert.doesNotMatch(html, /_vercel\/insights/, `${file} loads an analytics script that is not enabled — it 404s as text/plain and nosniff refuses it`);
-    assert.doesNotMatch(html, /counts visits with Vercel/, `${file} still claims a counter that does not run`);
-    // The blog's house rules pointed at the counter too, and outlived it by a
-    // day. Any page that promises "tracking beyond" something is stale.
-    assert.doesNotMatch(html, /tracking beyond the cookie-less visit count/, `${file} still points readers at a counter that was removed`);
-    // The disclosure stays, in the negative: a privacy brand says what it does
-    // NOT do just as plainly, and keeps the site/product distinction.
-    assert.match(html, /counts nothing/i, `${file} must state plainly that nothing is counted`);
-    assert.match(html, /cookie-less/i, `${file} must name the thing it is not doing`);
-    assert.match(html, /reports nothing to anyone/i, `${file} must state the product-vs-site distinction`);
+    assert.match(html, /<script src="\/shell\.js"><\/script>/, `${file} must load the shell, which is what loads the counter`);
+    assert.match(html, /counts visits with Vercel Web Analytics/, `${file} loads a visit counter and must say so in plain words`);
+    assert.match(html, /city-level\s+location/, `${file} must name the least comfortable thing recorded, not just the harmless ones`);
+    assert.match(html, /No cookies, no cross-site tracking/, `${file} must say what the counter does not do`);
+    assert.match(html, /discarded after 24 hours/, `${file} must say how long a visitor's session is kept`);
+    assert.match(html, /reports\s+nothing to anyone, ever/, `${file} must keep the site-vs-product distinction`);
+    assert.doesNotMatch(html, /counts nothing/i, `${file} still says nothing is counted`);
+    assert.doesNotMatch(html, /no tracking at all/i, `${file} still promises no counting of any kind`);
   }
-  // Nothing anywhere in the deploy may reference it, scripts and text alike.
-  for (const file of fs.readdirSync(path.join(root, 'public')).filter((f) => /\.(html|js|txt|xml)$/.test(f))) {
-    assert.doesNotMatch(pub(file), /_vercel\/insights/, `${file} references the disabled analytics endpoint`);
+
+  // One tag, two guarded homes. No page inlines it, and no file that belongs
+  // to the product itself (the app shell, its scripts, the playground
+  // surfaces a local install serves) mentions the endpoint at all.
+  const carriers = fs.readdirSync(path.join(root, 'public'))
+    .filter((name) => /\.(html|js|txt|xml)$/.test(name) && pub(name).includes('_vercel/insights'))
+    .sort();
+  assert.deepEqual(carriers, ['demo-api.js', 'shell.js'], 'the counter is loaded from shell.js and demo-api.js and nowhere else');
+
+  // Run the real shell under both hostnames rather than trusting a regex.
+  assert.deepEqual(runShell('mysovereign.ai'), [COUNTER], 'the public site loads the counter once');
+  assert.deepEqual(runShell('www.mysovereign.ai'), [COUNTER], 'the www host is the same site');
+  for (const host of ['localhost', '127.0.0.1', '192.168.1.20', 'sovereign.tailnet.ts.net', 'notmysovereign.ai', 'sovereignai-preview.vercel.app']) {
+    assert.deepEqual(runShell(host), [], `an instance or a preview at ${host} must never request the counter`);
   }
+
+  // The command center does not load shell.js (it would restyle a UI with its
+  // own appearance), so demo-api.js carries the tag: after its public-host
+  // guard, behind the same hostname test, and with the bar saying so.
+  const demo = pub('demo-api.js');
+  const guard = demo.indexOf(String.raw`mysovereign\.ai$|\.vercel\.app$/.test(location.hostname)) return;`);
+  const tag = demo.indexOf(COUNTER);
+  assert.ok(guard >= 0 && guard < tag, 'the command center reaches the counter only past its public-host guard');
+  assert.ok(demo.slice(tag - 400, tag).includes(String.raw`if (/(^|\.)mysovereign\.ai$/.test(location.hostname)) {`), 'and only on the production hostname, not on previews');
+  assert.match(demo, /Visits are counted, without cookies\./, 'the command center says it is counted');
 });
 
 test('the playground ships real interfaces, guarded for the public origin', () => {
@@ -331,6 +375,53 @@ test('every public page is reachable: routes are wired and internal links resolv
       if (href.endsWith('.css') || href.endsWith('.js') || href.endsWith('.xml') || href.endsWith('.txt')) continue;
       assert.ok(known.has(href), `${file} links ${href}, which no route serves`);
     }
+  }
+});
+
+// A link to this site is mostly seen as a preview in someone else's feed, and
+// for four months every page declared `summary_large_image` while naming no
+// image at all — so every share unfurled as a bare line of text. The card is
+// one image for the whole site; the test pins that it exists at the size the
+// platforms expect and that no page forgets to name it.
+test('every page unfurls into the card when it is shared', () => {
+  const card = fs.readFileSync(path.join(root, 'public', 'og.png'));
+  assert.equal(card.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'og.png must be a real PNG');
+  assert.equal(card.readUInt32BE(16), 1200, 'the card is 1200 wide');
+  assert.equal(card.readUInt32BE(20), 630, 'the card is 630 tall');
+  assert.ok(card.length < 300_000, 'the card should stay small enough for every platform to fetch');
+  assert.ok(pub('.vercelignore').includes('!og.png'), 'the card would not be deployed');
+  assert.ok(fs.existsSync(path.join(root, 'assets', 'og-card.html')), 'the card keeps its source, so it can be re-rendered');
+  for (const [file] of PAGES) {
+    const html = pub(file);
+    assert.ok(html.includes(`<meta property="og:image" content="${SITE}/og.png" />`), `${file} must name the card for Open Graph, by absolute URL`);
+    assert.ok(html.includes(`<meta name="twitter:image" content="${SITE}/og.png" />`), `${file} must name the card for X`);
+    assert.match(html, /property="og:image:alt" content="[^"]{20,}"/, `${file} must describe the card for people who cannot see it`);
+  }
+});
+
+// The web host's own not-found page is unbranded, and its inline scripts are
+// refused by this site's Content-Security-Policy — a dead end that also logs
+// errors. Ours sits in the shell, sends people somewhere, and stays out of
+// search results.
+test('a wrong address lands on a page of ours, with ways forward', () => {
+  const html = pub('404.html');
+  const config = JSON.parse(rootFile('vercel.json'));
+  const known = new Set([...config.rewrites.map((r) => r.source), '/#install', '/#access']);
+  assert.ok(pub('.vercelignore').includes('!404.html'), 'the not-found page would not be deployed');
+  assert.match(html, /<meta name="robots" content="noindex" \/>/, 'a not-found page must not be indexed');
+  assert.doesNotMatch(html, /rel="canonical"/, 'and must not claim to be the canonical copy of anything');
+  assert.match(html, /<header class="shell-bar">/, 'it wears the shared header');
+  assert.match(html, /<footer class="shell-foot">/, 'and the shared footer');
+  assert.match(html, /counts visits with Vercel Web Analytics/, 'it loads the shell, so it carries the disclosure');
+  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, 'no inline script: the policy would refuse it');
+  assert.doesNotMatch(html, /\son[a-z]+="/, 'no inline event handlers either');
+  // Every stylesheet and script is root-relative: this page is served at any depth.
+  for (const [, ref] of html.matchAll(/(?:href|src)="([^"]+\.(?:css|js))"/g)) {
+    assert.ok(ref.startsWith('/'), `${ref} must be root-relative, or it breaks under /blog/anything`);
+  }
+  for (const [, href] of html.matchAll(/href="(\/[^"]*)"/g)) {
+    if (/\.(css|js|xml|txt)$/.test(href)) continue;
+    assert.ok(known.has(href), `the not-found page links ${href}, which no route serves`);
   }
 });
 

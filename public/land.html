@@ -12,6 +12,11 @@
 <meta property="og:url" content="https://mysovereign.ai/" />
 <meta property="og:site_name" content="SovereignAI" />
 <meta property="og:locale" content="en_US" />
+<meta property="og:image" content="https://mysovereign.ai/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Sovereign AI. You own every layer. Runs on your machine, remembers with receipts, proves you can leave." />
+<meta name="twitter:image" content="https://mysovereign.ai/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="SovereignAI — private AI on your own machine" />
 <meta name="twitter:description" content="Local models, memory with receipts, an export you can verify. Zero dependencies, no account, works offline." />
@@ -34,6 +39,7 @@
         "Deletion that zeroes bytes on disk",
         "Imports history from ChatGPT, Claude, and Gemini exports",
         "Frontier-class sparse mixture-of-experts models (20B–120B total parameters) on one consumer NVIDIA GPU through the FreeToken engine",
+        "A starter shelf of open-weight models curated by job, with licenses shown and each entry sized against your RAM from its real download",
         "A model's reasoning streamed live in chat, never stored",
         "Zero runtime dependencies"
       ],
@@ -537,7 +543,7 @@ footer { border-top: 1px solid var(--band-line); padding: 40px 0 60px; backgroun
         aria-label="Replay the arrival animation with sound">⬡ om</button>
     </div>
     <p class="hero-note">⬡ Zero-dependency core · fair-source licensed, MIT after two years · your data never trains anyone's model.</p>
-    <a class="hero-new" href="#latest"><span class="pill">New</span><span>Frontier-class open models — gpt-oss-120b, Qwen3.6, Gemma 4 — locally, on one NVIDIA gaming GPU plus the RAM in your box, via FreeToken.</span><span class="more">What's supported today →</span></a>
+    <a class="hero-new" href="#latest"><span class="pill">December 2026</span><span>The shelf, re-curated: Qwen4, Gemma 4, Muse Glimmer 1.5. Every size now comes from the model's real download.</span><span class="more">What's supported today →</span></a>
   </div>
 </section>
 
@@ -599,42 +605,45 @@ footer { border-top: 1px solid var(--band-line); padding: 40px 0 60px; backgroun
 <section class="band today-band" id="latest">
   <div class="wrap">
     <div class="band-head">
-      <p class="eyebrow">Supported today · shelf dated August 2026</p>
+      <p class="eyebrow">Supported today · shelf dated December 2026</p>
       <h2 class="serif">The latest, on <em>your</em> metal.</h2>
-      <p>What thinks, what it can read, and where it reaches you — as of this month. Every chip below ships in the
-        current build; the ones marked <i>preview</i> or <i>experimental</i> say so on the chip, and nothing on this
+      <p>What thinks, what it can read, and where it reaches you — as of December 2026. Every chip below is in the
+        code today; the ones marked <i>preview</i> or <i>experimental</i> say so on the chip, and nothing on this
         shelf is a promise.</p>
     </div>
     <div class="today">
       <div class="today-group wide feature">
         <span class="name">Models · the starter shelf</span>
         <ul class="chips">
-          <li class="chip new"><b>gpt-oss-120b</b><small>117B · 5B active · 128 GB RAM</small></li>
-          <li class="chip new"><b>Qwen3.6-35B-A3B</b><small>35B · 3B active · 48 GB RAM</small></li>
-          <li class="chip new"><b>Gemma 4 26B-A4B</b><small>25B · 4B active · 32 GB RAM</small></li>
-          <li class="chip new"><b>gpt-oss-20b</b><small>21B · 4B active · 32 GB RAM</small></li>
-          <li class="chip new"><b>Nemotron 3.5 Lightning</b><small>30B · 3B active · 32 GB RAM · via Ollama</small></li>
-          <li class="chip new"><b>Qwen3.8-27B</b><small>27B dense · vision · 32 GB RAM</small></li>
-          <li class="chip"><b>Qwen3</b><small>4B · 8B</small></li>
-          <li class="chip"><b>Gemma 3</b><small>4B · 12B</small></li>
-          <li class="chip"><b>Llama 3.2</b><small>1B · 3B</small></li>
-          <li class="chip"><b>DeepSeek-R1</b><small>7B distill</small></li>
+          <li class="chip new" data-shelf="Qwen/Qwen4-35B-A3B"><b>Qwen4-35B-A3B</b><small>35B · 3B active · from 48 GB RAM</small></li>
+          <li class="chip" data-shelf="openai/gpt-oss-120b"><b>gpt-oss-120b</b><small>117B · 5B active · from 128 GB RAM</small></li>
+          <li class="chip" data-shelf="google/gemma-4-26B-A4B-it"><b>Gemma 4 26B-A4B</b><small>25B · 4B active · from 32 GB RAM</small></li>
+          <li class="chip" data-shelf="openai/gpt-oss-20b"><b>gpt-oss-20b</b><small>21B · 4B active · from 24 GB RAM</small></li>
+          <li class="chip" data-shelf="nemotron-3.5-lightning:30b"><b>Nemotron 3.5 Lightning</b><small>30B · 3B active · from 48 GB RAM · via Ollama</small></li>
+          <li class="chip" data-shelf="lfm2.5:24b"><b>LFM2.5-24B-A2B</b><small>24B · 2B active · from 32 GB RAM · via Ollama</small></li>
+          <li class="chip new" data-shelf="muse-glimmer-1.5:30b"><b>Muse Glimmer 1.5</b><small>30B dense · from 32 GB RAM</small></li>
+          <li class="chip" data-shelf="qwen3.8:27b"><b>Qwen3.8-27B</b><small>27B dense · vision · from 32 GB RAM</small></li>
+          <li class="chip" data-shelf="devstral-small-2:24b"><b>Devstral Small 2</b><small>24B · coding · from 32 GB RAM</small></li>
+          <li class="chip"><b>Gemma 4</b><small>E4B · 12B</small></li>
+          <li class="chip"><b>Qwen3.5</b><small>2B · 4B · 9B</small></li>
+          <li class="chip"><b>Granite 4.2</b><small>3B · 8B</small></li>
+          <li class="chip"><b>LFM3</b><small>1.7B</small></li>
           <li class="chip"><b>Phi-4 mini</b><small>3.8B</small></li>
           <li class="chip"><b>Qwen2.5-Coder</b><small>1.5B · 7B</small></li>
-          <li class="chip"><b>LFM2.5</b><small>2.6B</small></li>
-          <li class="chip"><b>nomic-embed · bge-m3</b><small>embeddings</small></li>
-          <li class="chip exp"><b>moondream · Gemma 3 12B</b><small>vision · experimental</small></li>
+          <li class="chip"><b>nomic-embed · EmbeddingGemma 2 · bge-m3</b><small>embeddings</small></li>
+          <li class="chip exp"><b>MiniCPM-V 4.6 · Gemma 4 12B</b><small>vision · experimental</small></li>
           <li class="chip"><b>Any Hugging Face GGUF</b><small>license shown before you choose</small></li>
         </ul>
-        <p>Curated by job, licenses printed, sized against your RAM — and now your GPU — before you download a byte.
-          The sparse tier (20B–120B total, 3–5B active per token) runs on one NVIDIA gaming GPU plus host RAM
-          through FreeToken.</p>
+        <p>Curated by job, licenses printed, sized against your RAM and your GPU before you download a byte. The RAM
+          on a chip is the smallest common size at which the shelf stops saying <i>needs more RAM</i>; at that size
+          the fit is often tight, and the command center tells you which you have. The sparse tier (20B–120B total,
+          3–5B active per token) runs on one NVIDIA gaming GPU plus host RAM through FreeToken.</p>
       </div>
       <div class="today-group">
         <span class="name">Engines · where it thinks</span>
         <ul class="chips">
           <li class="chip"><b>Ollama</b><small>local</small></li>
-          <li class="chip new"><b>FreeToken</b><small>new · local sparse MoE</small></li>
+          <li class="chip"><b>FreeToken</b><small>local sparse MoE · NVIDIA</small></li>
           <li class="chip"><b>llama.cpp · vLLM · LM Studio</b><small>OpenAI-compatible</small></li>
           <li class="chip"><b>Claude</b><small>your API key</small></li>
           <li class="chip"><b>OpenAI &amp; compatible clouds</b><small>your API key</small></li>
@@ -659,11 +668,12 @@ footer { border-top: 1px solid var(--band-line); padding: 40px 0 60px; backgroun
       <div class="today-group half">
         <span class="name">Reach · where it meets you</span>
         <ul class="chips">
-          <li class="chip"><b>MCP</b><small>Claude Desktop · Claude Code · Codex CLI · Cursor · Windsurf · Gemini CLI</small></li>
-          <li class="chip"><b>VS Code</b><small>Cursor · Windsurf · VSCodium too</small></li>
+          <li class="chip"><b>MCP</b><small>Claude Desktop · Claude Code · Codex CLI · Cursor · Devin Desktop · Gemini CLI</small></li>
+          <li class="chip"><b>VS Code</b><small>Cursor · VSCodium too</small></li>
           <li class="chip"><b>JetBrains</b><small>IntelliJ · PyCharm · WebStorm · GoLand…</small></li>
           <li class="chip"><b>Browser extension</b><small>Chrome · Edge · Brave</small></li>
-          <li class="chip"><b>ChatGPT Custom GPT</b><small>Actions</small></li>
+          <li class="chip"><b>Command line</b><small>import · export · verify · doctor</small></li>
+          <li class="chip"><b>Portfolio</b><small>one Markdown file, pasteable into any AI tool</small></li>
           <li class="chip"><b>Your LAN or tailnet</b><small>--lan</small></li>
         </ul>
         <p>Every channel reads one store only you hold. Nothing syncs through a cloud, because there isn't one.</p>
@@ -694,10 +704,13 @@ footer { border-top: 1px solid var(--band-line); padding: 40px 0 60px; backgroun
         <p>Audited claim by claim in the <a href="/sovereignty">Sovereignty Ledger</a> — where an unknown stays unknown.</p>
       </div>
     </div>
-    <p class="today-note"><b>New this month:</b> the customs declaration — what leaves your machine, shown before it leaves and
-      receipted after; FreeToken as a recognized local engine; the frontier sparse-MoE tier, Qwen3.8-27B and
-      Nemotron 3.5 Lightning on the starter shelf; GPU-aware sizing; and a model's reasoning streamed live but
-      never written down.
+    <p class="today-note"><b>Changed in December 2026:</b> the shelf was re-curated end to end, and every Ollama entry is now
+      sized from its real download instead of a rule of thumb. The August shelf told a 32 GB machine it could load Nemotron 3.5
+      Lightning; its download is 25 GB, and it cannot. A FreeToken engine started with an API key is now
+      supported. OpenAI retired Custom GPTs on December 11, so that channel is off this shelf. The whole list, with
+      sources, is in <a href="/blog/what-changed-since-august">what changed since August</a>. The December shelf is
+      in the code on <code>main</code>; the v0.6.0 binaries and image, built in August, still carry
+      the August one.
       <i>Preview</i> means built and tested against the provider's API, not yet run on a live bill; <i>experimental</i>
       means it works and we're not yet proud of it. The shelf carries its date because shelves go stale.
       <a href="#install">Run it now →</a></p>
@@ -859,7 +872,7 @@ footer { border-top: 1px solid var(--band-line); padding: 40px 0 60px; backgroun
         <p class="ptitle">⬡ Strike a memory</p>
         <div id="proof-ledger">
           <div class="prow"><span><span class="ptext">Prefers Friday demos with the whole team</span><span class="preceipt">added by you · Jul 9</span></span><button class="strike" type="button">strike</button></div>
-          <div class="prow"><span><span class="ptext">Ships on Windows, tests against WSL</span><span class="preceipt">auto-extracted · written by ollama/llama3.1</span></span><button class="strike" type="button">strike</button></div>
+          <div class="prow"><span><span class="ptext">Ships on Windows, tests against WSL</span><span class="preceipt">auto-extracted · written by ollama/gemma4:e4b</span></span><button class="strike" type="button">strike</button></div>
           <div class="prow"><span><span class="ptext">Drinks too much espresso</span><span class="preceipt">recorded before provenance tracking</span></span><button class="strike" type="button">strike</button></div>
         </div>
         <p class="pnote">Watch the bytes zero out. In the product, <code>secure_delete</code> does this to the real ones. Deletion is deletion.</p>
@@ -1161,10 +1174,12 @@ footer { border-top: 1px solid var(--band-line); padding: 40px 0 60px; backgroun
     <p class="honesty">We deliberately don't claim SOC 2, HIPAA, or "zero-knowledge" until controls actually support
       those words. What we claim today — local-first, zero dependencies, memory with receipts, a verified export — is
       auditable in the code and in the public sovereignty ledger, where an unknown is marked unknown.</p>
-    <p class="honesty">This website counts nothing. No analytics, no cookie-less counter, no cross-site tracking — a
-      counter was wired up here and never switched on, and rather than leave the claim standing we took it out.
-      If that ever changes it will be said here first. Your SovereignAI instance reports nothing to anyone
-      either — that part isn't policy, it's architecture.</p>
+    <p class="honesty">This website counts visits with Vercel Web Analytics: the page, the referrer, a city-level
+      location, the browser and the device type. No cookies, no cross-site tracking, and a visitor’s session is
+      discarded after 24 hours. From August to December 2026 this paragraph said the site counted nothing, which
+      was true, and promised that a change would be said here first: the counter went on in December 2026, and
+      this is where it is said. Block it and nothing on the site breaks. Your SovereignAI instance reports
+      nothing to anyone, ever — that part isn’t policy, it’s architecture.</p>
     <p class="honesty">Colophon: three themes, in the tradition of the Florentine workshops — Cielo for openness,
       Bottega for ownership, Notte for sovereignty. Your choice is remembered on your device and nowhere else.</p>
   </div>

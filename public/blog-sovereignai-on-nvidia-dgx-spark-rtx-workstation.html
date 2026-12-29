@@ -14,6 +14,11 @@
 <meta property="og:url" content="https://mysovereign.ai/blog/sovereignai-on-nvidia-dgx-spark-rtx-workstation" />
 <meta property="og:site_name" content="SovereignAI" />
 <meta property="article:published_time" content="2026-08-25" />
+<meta property="og:image" content="https://mysovereign.ai/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Sovereign AI. You own every layer. Runs on your machine, remembers with receipts, proves you can leave." />
+<meta name="twitter:image" content="https://mysovereign.ai/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="SovereignAI on NVIDIA: DGX Spark, RTX desktops, RTX workstations" />
 <meta name="twitter:description" content="A setup guide for SovereignAI on DGX Spark, RTX desktops, and RTX workstation GPUs." />
@@ -27,7 +32,7 @@
   "headline": "SovereignAI on NVIDIA: DGX Spark, RTX desktops, RTX workstations",
   "description": "A setup guide for running SovereignAI on NVIDIA hardware: install paths per machine, GPU-backed Ollama, which models fit at 8, 24, 48, 96 and 128 GB, when FreeToken applies, and current limits.",
   "datePublished": "2026-08-25",
-  "dateModified": "2026-08-25",
+  "dateModified": "2026-12-28",
   "inLanguage": "en",
   "mainEntityOfPage": "https://mysovereign.ai/blog/sovereignai-on-nvidia-dgx-spark-rtx-workstation",
   "isPartOf": { "@type": "Blog", "name": "The SovereignAI blog", "url": "https://mysovereign.ai/blog" },
@@ -80,6 +85,10 @@
     <p class="lede">SovereignAI itself needs almost nothing — one Node process, no GPU. The models you run under it are where the hardware matters. This guide picks the install path for each NVIDIA machine, gives Ollama the GPU properly, and tells you which models genuinely fit at 8, 24, 48, 96 and 128 GB — including the parts that do not work yet.</p>
     <p class="byline">By the SovereignAI team at Unify Dynamics · about twelve minutes · every command below was checked against its vendor's documentation on the date above</p>
 
+    <div class="limits" id="update-2026-12">
+      <p><strong>Update, December 28, 2026.</strong> Re-checked and corrected in place. What changed since August: the model names follow the December shelf, and their sizes are Ollama's published downloads; Nemotron 3.5 Lightning is a 25 GB download, which this guide understated; the DGX Spark is also sold with 64 GB; FreeToken no longer needs the CUDA toolkit; and the Docker route now says that NVIDIA's apt repository has to be configured first, a step the August text left out.</p>
+    </div>
+
     <h2 class="serif">The one thing to understand first</h2>
     <p>SovereignAI is the memory, knowledge, and exit layer. It does not run models; it talks to an engine that does — Ollama, FreeToken, or any OpenAI-compatible server — over HTTP on your own machine. So "setting up SovereignAI on NVIDIA hardware" is two jobs: install an engine that uses your GPU, then install SovereignAI and point it at that engine. The engine is the only part that cares whether you have a Spark, a 4090, or a workstation card. The container SovereignAI ships in does not need <code>--gpus</code> at all.</p>
 
@@ -87,20 +96,20 @@
     <ul class="fit">
       <li><b>RTX desktop or laptop, Linux or Windows (x86_64)</b> Everything applies: the Docker trial, single binaries, source, Ollama with CUDA, and FreeToken for the sparse tier. Start with the trial command below.</li>
       <li><b>RTX workstation — RTX 6000 Ada (48 GB) or RTX PRO 6000 Blackwell (96 GB), Linux (x86_64)</b> Same paths as the desktop; the difference is that far larger models fit entirely in VRAM, so Ollama alone covers most of what FreeToken exists for.</li>
-      <li><b>DGX Spark (GB10, aarch64, 128 GB unified memory, DGX OS)</b> Ollama runs natively and well; NVIDIA publishes a playbook for it. Since v0.6.0 the container image is one manifest for amd64 and arm64, so the same Docker trial command works on the Spark; there is a Linux arm64 single binary too. One honest caveat remains: FreeToken supports Linux x86_64 only, so on the Spark Ollama is the engine. Details below. Perplexity's Portable Computer targets this same machine; the <a href="/blog/sovereignai-and-perplexity-portable-computer">companion guide</a> covers running both.</li>
+      <li><b>DGX Spark (GB10, aarch64, DGX OS; 128 GB of unified memory, or 64 GB on the configuration sold since October 2026)</b> Ollama runs natively and well; NVIDIA publishes a playbook for it. Since v0.6.0 the container image is one manifest for amd64 and arm64, so the same Docker trial command works on the Spark; there is a Linux arm64 single binary too. One honest caveat remains: FreeToken supports Linux x86_64 only, so on the Spark Ollama is the engine. Details below. Perplexity's Portable Computer targets this same machine; the <a href="/blog/sovereignai-and-perplexity-portable-computer">companion guide</a> covers running both.</li>
     </ul>
 
     <h2 class="serif">Step 1 — give Ollama the GPU</h2>
     <p><strong>On the host (recommended).</strong> Install NVIDIA's driver first and confirm <code>nvidia-smi</code> lists the card. Then Ollama's one-line installer, which detects amd64 or arm64 for you:</p>
 <pre><code>curl -fsSL https://ollama.com/install.sh | sh
-ollama pull qwen3:8b            # a first model; more sizing below
+ollama pull qwen3.5:9b          # a first model; more sizing below
 ollama ps                       # after a chat: the PROCESSOR column should say 100% GPU</code></pre>
     <p>On a DGX Spark this is exactly what NVIDIA's own Ollama playbook does; if you prefer the manual route, Ollama publishes an <code>ollama-linux-arm64.tar.zst</code> tarball. Ollama installs as a systemd service on Linux and listens on <code>127.0.0.1:11434</code>, which is all SovereignAI needs.</p>
-    <p><strong>In Docker (if you would rather).</strong> Install the NVIDIA Container Toolkit, register it with Docker, and pass the GPU in:</p>
+    <p><strong>In Docker (if you would rather).</strong> Install the NVIDIA Container Toolkit, register it with Docker, and pass the GPU in. The toolkit is not in Ubuntu's own repositories: configure NVIDIA's apt repository first, as its <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html" rel="noopener">install guide</a> describes, or the first line below fails.</p>
 <pre><code>sudo apt-get install -y nvidia-container-toolkit
 sudo nvidia-ctk runtime configure --runtime=docker &amp;&amp; sudo systemctl restart docker
 docker run -d --gpus=all -v ollama:/root/.ollama -p 11434:11434 --name ollama ollama/ollama
-docker exec -it ollama ollama pull qwen3:8b</code></pre>
+docker exec -it ollama ollama pull qwen3.5:9b</code></pre>
     <p>If you use our <code>docker-compose.yml</code> with the <code>--profile ollama</code> service, note that it does not reserve a GPU by default — a containerized Ollama without the reservation runs on the CPU. The reservation ships as an overlay file, <code>docker-compose.gpu.yml</code>, which you add on the command line:</p>
 <pre><code>docker compose -f docker-compose.yml -f docker-compose.gpu.yml \
   --profile ollama up -d
@@ -123,25 +132,25 @@ SOVEREIGN_TOKEN=pick-a-long-secret node --no-warnings bin/sovereign.js start
     <p>Whichever path: run <code>sovereign doctor</code> (or <code>node bin/sovereign.js doctor</code>) once. It checks the home directory, the config, the database, every enabled provider, and the model you set as default — and it tells you if it sees a FreeToken engine running that you have not enabled.</p>
 
     <h2 class="serif">Step 3 — pick models that actually fit</h2>
-    <p>Two rules of thumb the app applies for you on the starter shelf: a dense model needs about <strong>0.6 GB per billion parameters at four-bit</strong>, and the shelf assumes it may use about 60% of your RAM (and, since last week, your GPU's memory). A model that fits in VRAM runs fast; one that spills to system RAM still runs on Ollama, slower. Here is what that means per machine, using Ollama's published sizes:</p>
+    <p>Two rules of thumb the app applies for you on the starter shelf: a dense model needs about <strong>0.6 GB per billion parameters at four-bit</strong>, and the shelf assumes it may use about 60% of your RAM (and of your GPU's memory). Since December 2026 the shelf uses a model's real download where Ollama publishes one, because the rule undercounts models that ship more than their headline parameters. A model that fits in VRAM runs fast; one that spills to system RAM still runs on Ollama, slower. Here is what that means per machine, using Ollama's published sizes:</p>
     <ul class="fit">
-      <li><b>8 GB VRAM (RTX 4060, laptop RTX 3050/4050 class)</b> Ollama: Qwen3 8B (~5 GB), Gemma 3 4B, Llama 3.2 3B, Qwen2.5-Coder 7B, and <code>nomic-embed-text</code> for semantic search — all in VRAM. FreeToken (Linux x86_64): the sparse tier from host RAM — gpt-oss-20b or Gemma 4 26B-A4B from 32 GB of RAM, Qwen3.6-35B-A3B from 48 GB.</li>
-      <li><b>24 GB VRAM (RTX 3090, 4090, 5090's 32 GB)</b> Ollama: <code>qwen3.8:27b</code> (18 GB) fits entirely on the card with room for context — the strongest open dense model of the month, with vision and a thinking mode; NVIDIA measures it at 131 tokens per second on a single RTX 5090 with llama.cpp's multi-token prediction. <code>gpt-oss:20b</code> (14 GB, MXFP4). <code>nemotron-3.5-lightning:30b</code> if you have 32 GB of RAM to spare beside it.</li>
-      <li><b>48 GB VRAM (RTX 6000 Ada)</b> Ollama: everything above with long contexts, plus <code>nemotron-3.5-lightning:30b</code> fully resident. This is the point where FreeToken stops being necessary for the 20–35B sparse class, though it still helps with the 120B one.</li>
+      <li><b>8 GB VRAM (RTX 4060, laptop RTX 3050/4050 class)</b> Ollama: Qwen3.5 4B (3.3 GB), Granite 4.2 8B (5.3 GB) or Qwen2.5-Coder 7B (4.7 GB) with room for context, Qwen3.5 9B or Gemma 4 E4B (6.6 GB each) with a short one, and <code>nomic-embed-text</code> for semantic search. FreeToken (Linux x86_64): the sparse tier from host RAM — gpt-oss-20b or Gemma 4 26B-A4B from 32 GB of RAM, Qwen4-35B-A3B from 48 GB.</li>
+      <li><b>24 GB VRAM (RTX 3090, 4090, 5090's 32 GB)</b> Ollama: <code>qwen3.8:27b</code> (18 GB) fits entirely on the card with room for context — a dense model with vision and a thinking mode; in August NVIDIA measured it at 131 tokens per second on a single RTX 5090 with llama.cpp's multi-token prediction. <code>muse-glimmer-1.5:30b</code> (19 GB) fits the same way. <code>gpt-oss:20b</code> (14 GB, MXFP4). <code>nemotron-3.5-lightning:30b</code> is a 25 GB download: it fits a 5090's 32 GB, and on a 24 GB card it spills into system RAM.</li>
+      <li><b>48 GB VRAM (RTX 6000 Ada)</b> Ollama: everything above with long contexts, plus <code>nemotron-3.5-lightning:30b</code> (25 GB) and <code>qwen4:35b-a3b</code> (37 GB) fully resident. This is the point where FreeToken stops being necessary for the 20–35B sparse class, though it still helps with the 120B one.</li>
       <li><b>96 GB VRAM (RTX PRO 6000 Blackwell)</b> Ollama: <code>gpt-oss:120b</code> — 65 GB in MXFP4, documented to "fit on a single 80GB GPU" — resident with context to spare. Near-frontier reasoning, no host-RAM tricks required.</li>
-      <li><b>DGX Spark (128 GB unified)</b> Ollama: <code>gpt-oss:120b</code> and <code>qwen3.8:27b</code> both load from the shared pool; NVIDIA's playbook demonstrates 32B-class pulls as routine. Unified memory means "VRAM" and "RAM" are the same number here, which the shelf reports honestly as unknown GPU memory rather than guessing.</li>
+      <li><b>DGX Spark (128 GB unified)</b> Ollama: <code>gpt-oss:120b</code> and <code>qwen3.8:27b</code> both load from the shared pool; NVIDIA's playbook demonstrates 32B-class pulls as routine. On the 64 GB Spark, <code>gpt-oss:120b</code> (65 GB) does not fit; <code>qwen4:35b-a3b</code>, <code>qwen3.8:27b</code> and the 20B–30B class do. Unified memory means "VRAM" and "RAM" are the same number here, which the shelf reports honestly as unknown GPU memory rather than guessing.</li>
     </ul>
     <p>Inside the app, Model Studio → the starter shelf shows each entry with a fit badge for the machine it is on, its license, and a one-click "use as default" — for the sparse tier, both a RAM badge and a GPU badge. Set <code>SOVEREIGN_HARDWARE_PROBE=off</code> if you would rather it did not run <code>nvidia-smi</code>.</p>
 
     <h2 class="serif">Step 4 — FreeToken, where it applies</h2>
-    <p>FreeToken keeps a sparse model's experts in host RAM and streams the active set to the GPU, which is how a 4–8 GB card runs the 20B–120B mixture-of-experts class. It requires Linux x86_64, an NVIDIA driver r580 or newer (CUDA 13), the CUDA 13 toolkit with <code>nvcc</code> on the path, and Python 3.10+. On a big workstation card you may not need it; on a gaming card it is the whole difference. The <a href="/blog/freetoken-in-sovereignai">FreeToken guide</a> covers install, serving, enabling it in SovereignAI, and the Docker wiring.</p>
+    <p>FreeToken keeps a sparse model's experts in host RAM and streams the active set to the GPU, which is how a 4–8 GB card runs the 20B–120B mixture-of-experts class. It requires Linux x86_64, an NVIDIA driver r580 or newer (CUDA 13), and Python 3.10+; the CUDA toolkit is needed only for GGUF models served without its kernel-cache wheel. On a big workstation card you may not need it; on a gaming card it is the whole difference. The <a href="/blog/freetoken-in-sovereignai">FreeToken guide</a> covers install, serving, enabling it in SovereignAI, and the Docker wiring.</p>
 
     <h2 class="serif">Step 5 — reach it from other machines (optional)</h2>
     <p>A Spark or a workstation often lives under a desk while you work on a laptop. Start SovereignAI with <code>--lan</code>: it binds your network interfaces, mints a bearer token, and prints a <code>#token=</code> URL to open from the laptop; the token rides in the URL fragment, so it never appears in server logs. Use a tailnet or a trusted LAN — plain HTTP does not encrypt anything. Ollama itself can stay on loopback; SovereignAI is the only thing that needs to be reachable.</p>
 
     <h2 class="serif">What does not work yet, plainly</h2>
     <div class="limits">
-      <p>FreeToken does not run on the Spark (x86_64 only) or on Apple Silicon. Our Compose file's optional Ollama service is CPU-only unless you add the <code>docker-compose.gpu.yml</code> overlay shown above, which needs the NVIDIA Container Toolkit on the host. Rented-GPU provisioning (<code>byoc gpu</code>) has been tested against provider APIs, not on a live bill. And SovereignAI's database is not encrypted at rest — on a shared workstation, use full-disk encryption and per-user accounts.</p>
+      <p>FreeToken does not run on the Spark (x86_64 only) or on Apple Silicon. NVIDIA's RTX Spark PCs, which run Windows on Arm and went on sale in November 2026, are outside this guide: we publish no Windows arm64 binary and have not tested there. Our Compose file's optional Ollama service is CPU-only unless you add the <code>docker-compose.gpu.yml</code> overlay shown above, which needs the NVIDIA Container Toolkit on the host. Rented-GPU provisioning (<code>byoc gpu</code>) has been tested against provider APIs, not on a live bill. And SovereignAI's database is not encrypted at rest — on a shared workstation, use full-disk encryption and per-user accounts.</p>
     </div>
 
     <div class="cta">
@@ -161,6 +170,7 @@ SOVEREIGN_TOKEN=pick-a-long-secret node --no-warnings bin/sovereign.js start
       <li>NVIDIA's Ollama playbook for DGX Spark — <a href="https://github.com/NVIDIA/dgx-spark-playbooks/tree/main/nvidia/ollama" rel="noopener">NVIDIA/dgx-spark-playbooks</a>.</li>
       <li>FreeToken requirements (Linux x86_64, driver r580+, CUDA 13) — <a href="https://github.com/FlashML-org/FreeToken/blob/main/docs/install.md" rel="noopener">docs/install.md</a>.</li>
       <li>Qwen3.8-27B at 131 tokens per second on an RTX 5090 — <a href="https://blogs.nvidia.com/blog/local-ai-open-source-models-agents-nemotron/" rel="noopener">NVIDIA local AI blog</a>, August 2026.</li>
+      <li>Read for the December 28, 2026 update — NVIDIA's <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html" rel="noopener">Container Toolkit install guide</a> and its post on the <a href="https://blogs.nvidia.com/blog/local-ai-dgx-spark-64gb-sync/" rel="noopener">64 GB DGX Spark</a>; Ollama's library pages for <a href="https://ollama.com/library/qwen3.5" rel="noopener">qwen3.5</a>, <a href="https://ollama.com/library/qwen4" rel="noopener">qwen4</a>, <a href="https://ollama.com/library/gemma4" rel="noopener">gemma4</a>, <a href="https://ollama.com/library/granite4.2" rel="noopener">granite4.2</a> and <a href="https://ollama.com/library/muse-glimmer-1.5" rel="noopener">muse-glimmer-1.5</a>.</li>
       <li>Our own limits are recorded in the <a href="/sovereignty">Sovereignty Ledger</a>; the image's platforms are visible in its manifest on GHCR.</li>
     </ul>
   </article>
@@ -186,7 +196,7 @@ SOVEREIGN_TOKEN=pick-a-long-secret node --no-warnings bin/sovereign.js start
       <a href="/#access">GitHub</a>
     </div>
     <p>Own every layer you can. Rent nothing you can&#39;t walk away from. · SovereignAI by Unify Dynamics · fair-source licensed (FSL-1.1-MIT), MIT after two years.</p>
-    <p>This website counts nothing: no analytics, no cookie-less counter, no cross-site tracking. Your SovereignAI instance reports nothing to anyone either.</p>
+    <p>This website counts visits with Vercel Web Analytics: the page, the referrer, a city-level location, the browser and the device type. No cookies, no cross-site tracking, and a visitor’s session is discarded after 24 hours. Your SovereignAI instance reports nothing to anyone, ever.</p>
   </div>
 </footer>
 

@@ -134,7 +134,7 @@ const CHANNELS = {
     ['web command center', 'Mind view, chat with citations, the memory ledger, the knowledge atlas, Model Studio, the Fine-Tuning Studio. No build step, no telemetry.'],
     ['your phone', 'sovereign start --lan puts the full UI on any device on your network, behind a bearer token that rides in the URL fragment and never reaches a server log.'],
     ['the CLI', 'import-chat, import-email, distill, portfolio, export, verify, doctor — every heavy operation is scriptable.'],
-    ['Claude, Cursor, Codex…', 'sovereign mcp gives any MCP client tool access to your memory and knowledge: Claude Desktop and Code, Cursor, Windsurf, Codex CLI, Gemini CLI.'],
+    ['Claude, Cursor, Codex…', 'sovereign mcp gives any MCP client tool access to your memory and knowledge: Claude Desktop and Code, Cursor, Devin Desktop, Codex CLI, Gemini CLI.'],
     ['VS Code and JetBrains', 'Ask about a selection, or save it to knowledge, without leaving the editor.'],
     ['browser extension', 'Right-click any page to save it into knowledge or memory.'],
     ['ChatGPT Actions', 'Even ChatGPT can query your instance — through an Actions schema you host yourself.'],

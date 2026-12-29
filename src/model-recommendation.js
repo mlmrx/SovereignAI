@@ -57,7 +57,11 @@ function largestTierWithinBudget(budgetGB, gbPerBillion) {
 }
 
 /**
- * Estimate the largest common open-weight size that should run comfortably.
+ * Estimate the largest common open-weight size this device's memory can hold.
+ * That is a ceiling, and the text says so: the starter shelf calls an entry a
+ * comfortable fit only at 75% of the same budget, and this hint used to call
+ * the full-budget size "comfortable" while the shelf beside it called a
+ * smaller model tight.
  * `endpointLocal` gates whether this device's memory is even the right thing
  * to size against — a remote/BYOC Ollama endpoint has its own resources.
  */
@@ -86,7 +90,7 @@ export function estimateModelFit({ totalMemoryBytes, endpointLocal }) {
     approxParamsB,
     label: `~${approxParamsB}B at ${DEFAULT_QUANT}`,
     reasoning:
-      `This device reports ${round1(totalMemoryGB)} GB of memory. Reserving headroom for the OS, this app, and the context window, roughly ${round1(budgetGB)} GB is usable for model weights — comfortable for a ~${approxParamsB}B model at ${DEFAULT_QUANT}. Larger context windows or running other memory-heavy apps at the same time will eat into this.`,
+      `This device reports ${round1(totalMemoryGB)} GB of memory. Reserving headroom for the OS, this app, and the context window, roughly ${round1(budgetGB)} GB is usable for model weights — room for a model of up to about ${approxParamsB}B at ${DEFAULT_QUANT}. That is the ceiling, not the comfortable size: the starter shelf marks each entry as fitting, tight, or too big for this machine, from its real download where one is listed. Larger context windows or running other memory-heavy apps at the same time will eat into this.`,
   };
 }
 

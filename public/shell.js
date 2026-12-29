@@ -7,6 +7,20 @@
    every page, so they exist for crawlers and for readers with no JavaScript;
    this file only adds the parts that need behaviour. */
 
+/* The visit counter. Vercel Web Analytics, loaded from one place and only on
+   the public site: these same files are served by a running SovereignAI, and
+   an instance must never ask for an analytics script, even one that would 404.
+   What it records is stated in every page's footer; a test keeps this tag and
+   that sentence together, so neither can exist without the other. */
+(() => {
+  const PUBLIC_SITE = /(^|\.)mysovereign\.ai$/.test(location.hostname);
+  if (!PUBLIC_SITE) return;
+  const counter = document.createElement('script');
+  counter.defer = true;
+  counter.src = '/_vercel/insights/script.js';
+  document.head.appendChild(counter);
+})();
+
 (() => {
   const THEMES = ['auto', 'cielo', 'bottega', 'notte'];
   const LEGACY = { dark: 'notte', light: 'bottega' };

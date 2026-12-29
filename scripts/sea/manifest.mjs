@@ -56,7 +56,9 @@ export function collectModuleGraph(repoRoot, entry = SEA_ENTRY) {
 // Deploy scaffolding is not part of the app and must never be embedded in a
 // binary; dotfiles are excluded wholesale so a stray .vercel/ or .env.local
 // dropped by deploy tooling can never ship.
-const PUBLIC_SCAFFOLDING_ROOTS = new Set(['api', 'vercel.json']);
+// og.png (the link-preview card) and 404.html (the web host's not-found page)
+// exist only for the public site; an instance answers its own 404s.
+const PUBLIC_SCAFFOLDING_ROOTS = new Set(['api', 'vercel.json', 'og.png', '404.html']);
 export function isPublicUiPath(rel) {
   const segments = rel.split('/');
   if (segments.some((segment) => segment.startsWith('.'))) return false;

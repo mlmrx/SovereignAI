@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>What changed since August, and what we had wrong</title>
+<meta name="description" content="Four months after launch we re-read every claim on this site against its source. The model shelf told 32 GB machines that a 25 GB model fit, an answer about Ollama was too simple, and two integrations no longer exist under the names we used. The corrections, the new shelf, and what is still not done." />
+<link rel="canonical" href="https://mysovereign.ai/blog/what-changed-since-august" />
+<link rel="alternate" type="application/atom+xml" title="The SovereignAI blog" href="/feed.xml" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path fill='%23d97757' d='M50 4 90 27v46L50 96 10 73V27z'/><path fill='%231f1e1d' d='M34 29h34v10H45v7h18v10H45v7h23v10H34z'/></svg>" />
+<meta property="og:type" content="article" />
+<meta property="og:title" content="What changed since August, and what we had wrong" />
+<meta property="og:description" content="We re-read every claim on this site against its source. The corrections, the December model shelf, and what is still not done." />
+<meta property="og:url" content="https://mysovereign.ai/blog/what-changed-since-august" />
+<meta property="og:site_name" content="SovereignAI" />
+<meta property="article:published_time" content="2026-12-28" />
+<meta property="og:image" content="https://mysovereign.ai/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Sovereign AI. You own every layer. Runs on your machine, remembers with receipts, proves you can leave." />
+<meta name="twitter:image" content="https://mysovereign.ai/og.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="What changed since August, and what we had wrong" />
+<meta name="twitter:description" content="We re-read every claim on this site against its source. The corrections, the December model shelf, and what is still not done." />
+<link rel="stylesheet" href="/doc.css" />
+<link rel="stylesheet" href="/shell.css" />
+<script src="/shell.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "What changed since August, and what we had wrong",
+  "description": "Four months after launch, every claim on the SovereignAI site was re-read against its source: a model shelf that undersized a 25 GB model, an answer about Ollama that was too simple, integrations that were renamed or retired, the December 2026 shelf, and what is still not done.",
+  "datePublished": "2026-12-28",
+  "dateModified": "2026-12-28",
+  "inLanguage": "en",
+  "mainEntityOfPage": "https://mysovereign.ai/blog/what-changed-since-august",
+  "isPartOf": { "@type": "Blog", "name": "The SovereignAI blog", "url": "https://mysovereign.ai/blog" },
+  "author": { "@type": "Organization", "name": "Unify Dynamics", "url": "https://mysovereign.ai" },
+  "publisher": { "@type": "Organization", "name": "Unify Dynamics", "url": "https://mysovereign.ai" },
+  "keywords": "sovereign AI, local model sizing, Qwen4, Gemma 4, Nemotron 3.5 Lightning, FreeToken, Ollama, Custom GPT retirement, corrections"
+}
+</script>
+<style>
+  .byline { font-size: 0.82rem; color: var(--dim); margin: -6px 0 26px; letter-spacing: 0.02em; }
+  .byline a { color: inherit; }
+  .fix { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 10px; }
+  .fix li { border: 1px solid var(--rule); border-radius: 6px; padding: 12px 16px; background: var(--sheet); }
+  .fix b { display: block; margin-bottom: 3px; }
+  .shelf { width: 100%; min-width: 0; border-collapse: collapse; margin: 0 0 14px; font-size: 0.92rem; }
+  .shelf th, .shelf td { text-align: left; vertical-align: top; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--rule); }
+  .shelf th { font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+  .shelf td:first-child { white-space: nowrap; font-weight: 600; }
+  .sources { font-size: 0.82rem; color: var(--dim); }
+  .sources li { margin-bottom: 4px; }
+  .sources a { color: inherit; }
+  .limits { border-left: 3px solid var(--terra); padding: 4px 0 4px 16px; margin: 18px 0; }
+  .series { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--rule); margin-top: 36px; padding-top: 16px; font-size: 0.88rem; }
+  .series a { color: var(--terra); text-decoration: none; }
+  .series a:hover { text-decoration: underline; }
+  @media (max-width: 640px) {
+    .shelf thead { display: none; }
+    .shelf tr { display: block; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+    .shelf td { display: block; border: 0; padding: 1px 0; }
+    .shelf td:first-child { white-space: normal; }
+    .shelf td:last-child { color: var(--dim); font-size: 0.86rem; }
+  }
+</style>
+</head>
+<body>
+
+<header class="shell-bar">
+  <div class="shell-in">
+    <a class="shell-brand" href="/">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#d97757" d="M50 4 90 27v46L50 96 10 73V27z"/><path fill="#1b1a18" d="M34 29h34v10H45v7h18v10H45v7h23v10H34z"/></svg>
+      SovereignAI
+    </a>
+    <nav class="shell-links">
+      <a href="/">Home</a>
+      <a href="/watch">Why</a>
+      <a href="/playground">What</a>
+      <a href="/command-center">How</a>
+      <a href="/sovereignty">Ledger</a>
+      <a href="/blog">Blog</a>
+      <span class="shell-theme" data-theme-mount></span>
+      <a class="shell-cta" href="/#install">Run it</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <article class="wrap">
+    <p class="eyebrow"><a href="/blog" style="color:inherit;text-decoration:none">Blog</a> · Corrections · December 28, 2026</p>
+    <h1 class="serif">What changed since August, and what we had wrong</h1>
+    <p class="lede">The last post a person wrote here is dated August 25. Since then this blog has carried only the automated weekly digest, while the models, the engines, and two of the products we integrate with all moved. This week we re-read every claim on the site against its source. Some had gone stale. A few were wrong the day we wrote them. Both lists are below.</p>
+    <p class="byline">By the SovereignAI team at Unify Dynamics · about seven minutes · every statement about someone else's product was re-read at its source on the date above</p>
+
+    <h2 class="serif">What we had wrong</h2>
+    <ul class="fix">
+      <li><b>The shelf told a 32 GB machine it could load a 25 GB model.</b> The starter shelf sized every model with one rule: about 0.6 GB per billion parameters at four-bit. For Nemotron 3.5 Lightning, a 30B model, that gives 18 GB, so the shelf marked it a tight fit on 32 GB of RAM and the home page listed it at 32 GB. Ollama's four-bit build of it is a 25 GB download. Against the 60% of memory the shelf budgets, 32 GB is not enough; 48 GB is tight and 64 is comfortable. The rule undercounts any model that ships more than its headline parameters: a vision encoder, an embedding table, layers kept at higher precision. The shelf now carries each Ollama entry's published download size and uses the rule only where no download is listed.</li>
+      <li><b>The sizing hint called a ceiling comfortable.</b> On a 32 GB machine the command center said there was room "comfortable for a ~32B model" while the shelf beside it marked a 27B model as tight. The shelf was right. The hint now says the number is the most that loads, not the size that runs well.</li>
+      <li><b>The home page copied RAM figures by hand.</b> That is how the page and the code came to disagree. Each model chip that names a RAM figure is now tied to its shelf entry, and a test fails if the two differ.</li>
+      <li><b>An answer about Ollama was too simple.</b> We wrote that Ollama does not store your conversations. That is true of its model server. Ollama's desktop app saves your chats in a database on your machine, and on Apple Silicon its MLX engine caches conversation state on disk for 24 hours by default. <a href="/answers/does-ollama-store-my-conversations">The answer</a> now says so, with the correction printed above it.</li>
+      <li><b>The NVIDIA guide skipped a step.</b> Its Docker route began with <code>apt-get install nvidia-container-toolkit</code>, which fails on a stock Ubuntu until NVIDIA's apt repository is configured. The guide now says that first.</li>
+      <li><b>Two figures in the Liquid guide.</b> The LFM2.5-2.6B download is 1.67 GB, not 1.59. LFM2.5-8B-A1B is 8.3B parameters with 1.5B active, not "8B with about 1B".</li>
+      <li><b>A ranking with no source.</b> We called Qwen3.8-27B "the strongest open dense model" a 32 GB machine could run, in a guide and in an answer. Nothing we could cite ranks it. The sentence is gone.</li>
+    </ul>
+    <p>Six of the nine published <a href="/answers">answers</a> changed. Each carries its correction above the answer, with the date, instead of being edited quietly.</p>
+
+    <h2 class="serif">What changed around us</h2>
+    <ul class="fix">
+      <li><b>OpenAI retired Custom GPTs on December 11.</b> Our ChatGPT channel was a Custom GPT with Actions. OpenAI's migration guidance says custom actions do not transfer, and points to apps and custom MCP servers. SovereignAI's MCP server speaks stdio to programs on your own machine, which ChatGPT cannot reach, so there is no ChatGPT channel today and the home page no longer lists one. Enterprise workspaces with an approved deferral keep Custom GPTs until February 28, 2027.</li>
+      <li><b>Windsurf is now Devin Desktop.</b> The editor was renamed, and its MCP configuration now lives in <code>.devin/mcp_config.json</code> for a project or <code>~/.config/devin/mcp_config.json</code> for a user. It still accepts stdio MCP servers, so the MCP path should work; we have not re-run it since the rename. We no longer list it as a home for our VS Code extension, because the pages we read do not say it installs them.</li>
+      <li><b>FreeToken grew up a little.</b> It is at v0.2.5. It can require an API key, it no longer needs the CUDA toolkit for its own kernels, it serves image input for several model families, and it has experimental AMD support. "Weeks old and NVIDIA-only", which is how we described it, is no longer accurate.</li>
+      <li><b>Perplexity's Portable Computer runs on more machines.</b> In August it needed a DGX Spark. It now also runs on a PC with an RTX GPU of 24 GB or more, under Linux and Windows. Its help centre documents adding local MCP servers, which is a documented way for SovereignAI's memory to reach it; we have not tested that. The same page says Portable Computer's own memory is a cloud feature and is not available in local mode. <a href="/blog/sovereignai-and-perplexity-portable-computer">The guide</a> is updated.</li>
+      <li><b>The DGX Spark comes in two sizes.</b> NVIDIA added a 64 GB configuration in October. Ollama's <code>gpt-oss:120b</code> is 65 GB, so the advice "it fits a Spark" now depends on which Spark.</li>
+      <li><b>Ollama and llama.cpp moved on.</b> Ollama is at v0.40.26 and runs MLX on Apple Silicon; the newest tags on the new shelf need v0.40.25 or later. llama.cpp published v1.0.0 in November.</li>
+    </ul>
+
+    <h2 class="serif">The December shelf</h2>
+    <p>The August shelf led with Gemma 3, Llama 3.2 and Qwen3. All three have successors, so the shelf was rebuilt rather than patched. It is still a short list by job, not a leaderboard, and every entry still prints its license.</p>
+    <table class="shelf">
+      <thead><tr><th>Job</th><th>Picks</th><th>Download at four-bit</th></tr></thead>
+      <tbody>
+        <tr><td>Everyday chat</td><td>Gemma 4 E4B · Qwen3.5 9B · Granite 4.2 3B</td><td>6.6 · 6.6 · 2.2 GB</td></tr>
+        <tr><td>Memory writing</td><td>Qwen3.5 2B · Qwen3.5 4B · LFM3 1.7B</td><td>1.9 · 3.3 · 1.1 GB</td></tr>
+        <tr><td>Reasoning</td><td>Qwen3.8-27B · Muse Glimmer 1.5 30B · Granite 4.2 8B · Phi-4 mini</td><td>18 · 19 · 5.3 · 2.5 GB</td></tr>
+        <tr><td>Coding</td><td>Qwen2.5-Coder 7B and 1.5B · Devstral Small 2 24B</td><td>4.7 · 1 · 15 GB</td></tr>
+        <tr><td>Embeddings</td><td>nomic-embed-text · EmbeddingGemma 2 · bge-m3</td><td>0.3 · 0.4 · 1.2 GB</td></tr>
+        <tr><td>Vision (experimental)</td><td>MiniCPM-V 4.6 · Gemma 4 12B</td><td>1.6 · 8 GB</td></tr>
+        <tr><td>Sparse, via FreeToken</td><td>Qwen4-35B-A3B · gpt-oss-20b · Gemma 4 26B-A4B · gpt-oss-120b</td><td>sized by rule: 21 · 12.6 · 15.1 · 70.2 GB of RAM</td></tr>
+        <tr><td>Sparse, via Ollama</td><td>Qwen4-35B-A3B · Nemotron 3.5 Lightning · LFM2.5-24B-A2B</td><td>37 · 25 · 15 GB</td></tr>
+      </tbody>
+    </table>
+    <p>Three notes on it. Gemma 4 is under Apache 2.0, which Gemma 3 was not. Qwen4-35B-A3B, released on December 3, carries a 20B embedding table beside its 35B of experts, which is why Ollama's download of it is 37 GB; FreeToken reads that table from disk, so under FreeToken it sizes like a 35B model. And the two Liquid models are under Liquid's own license, which allows commercial use only below US$10 million in annual revenue. The shelf says so on the entry.</p>
+
+    <h2 class="serif">What changed in the product</h2>
+    <ul>
+      <li><strong>A keyed FreeToken works.</strong> Settings → Providers has an optional API key for FreeToken, and <code>FREETOKEN_API_KEY</code> is read from the environment. The health check now asks one route that needs the key, so an engine that would refuse every chat is reported as refusing instead of as healthy.</li>
+      <li><strong>A silent engine is named.</strong> Asking for the model list of an engine that is not answering returned a bare internal error. It now says which engine did not answer.</li>
+      <li><strong>The site counts visits.</strong> From August to December this site said it counted nothing, and it did not. It now uses Vercel Web Analytics: the page, the referrer, a city-level location, the browser and the device type, with no cookies, and a session discarded after 24 hours. The counter loads only on mysovereign.ai. The same files run inside your own instance, and there the script is never requested; a test runs the real code under a local address to prove it. The footer of every page says what is recorded.</li>
+      <li><strong>Smaller things.</strong> A wrong address now lands on a page of ours instead of the host's. Links unfurl into a card when shared. The header no longer overflows on a phone. The weekly digest archive folds after six entries.</li>
+    </ul>
+
+    <h2 class="serif">What is still not done</h2>
+    <div class="limits">
+      <p>Everything above is in the code on <code>main</code>. The binaries and the container image are still v0.6.0, built on August 29, and they carry the August shelf, the old sizing and no FreeToken key field. Until a release is cut, the Docker trial gives you August.</p>
+      <p>The answer bank has been empty since mid-September, so no new answer has been published since. We have not run Portable Computer, and we have not re-run Devin Desktop. Gemini CLI is now for enterprise accounts only, and we have not tested its replacement for individuals. The database is still not encrypted at rest. The model layer is still borrowed, whichever shelf it comes from. All of that is in the <a href="/sovereignty">Sovereignty Ledger</a>, which is where it belongs.</p>
+    </div>
+
+    <nav class="series" aria-label="More posts">
+      <a href="/blog">← All posts and guides</a>
+      <a href="/#latest">What is supported today →</a>
+    </nav>
+
+    <h2 class="serif" id="sources">Sources</h2>
+    <ul class="sources">
+      <li>Download sizes — Ollama's library pages for <a href="https://ollama.com/library/nemotron-3.5-lightning" rel="noopener">nemotron-3.5-lightning</a>, <a href="https://ollama.com/library/qwen4" rel="noopener">qwen4</a>, <a href="https://ollama.com/library/qwen3.8" rel="noopener">qwen3.8</a>, <a href="https://ollama.com/library/gemma4" rel="noopener">gemma4</a>, <a href="https://ollama.com/library/qwen3.5" rel="noopener">qwen3.5</a>, <a href="https://ollama.com/library/granite4.2" rel="noopener">granite4.2</a>, <a href="https://ollama.com/library/muse-glimmer-1.5" rel="noopener">muse-glimmer-1.5</a>, <a href="https://ollama.com/library/lfm3" rel="noopener">lfm3</a> and <a href="https://ollama.com/library/lfm2.5" rel="noopener">lfm2.5</a>. Parameter counts and licenses — the model cards for <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B" rel="noopener">Qwen4-35B-A3B</a>, <a href="https://huggingface.co/google/gemma-4-E4B-it" rel="noopener">Gemma 4 E4B</a>, <a href="https://huggingface.co/LiquidAI/LFM3-1.7B" rel="noopener">LFM3-1.7B</a> and <a href="https://huggingface.co/LiquidAI/LFM2.5-24B-A2B" rel="noopener">LFM2.5-24B-A2B</a>.</li>
+      <li>Ollama's stored chats and conversation cache — the desktop app's <a href="https://github.com/ollama/ollama/blob/main/app/store/schema.sql" rel="noopener">store schema</a> and the <a href="https://docs.ollama.com/faq" rel="noopener">Ollama FAQ</a>; releases — <a href="https://github.com/ollama/ollama/releases" rel="noopener">Ollama</a>, <a href="https://github.com/ggml-org/llama.cpp/releases" rel="noopener">llama.cpp</a>.</li>
+      <li>Custom GPT retirement — OpenAI's <a href="https://help.openai.com/en/articles/20001519-custom-gpt-retirement-and-migration-faq" rel="noopener">retirement and migration FAQ</a> and its <a href="https://developers.openai.com/api/docs/actions/introduction" rel="noopener">Actions documentation</a>.</li>
+      <li>Devin Desktop — <a href="https://devin.ai/desktop" rel="noopener">devin.ai/desktop</a> and its <a href="https://docs.devin.ai/desktop/cascade/mcp" rel="noopener">MCP documentation</a>.</li>
+      <li>FreeToken — <a href="https://github.com/FlashML-org/FreeToken/releases" rel="noopener">release notes</a>, <a href="https://github.com/FlashML-org/FreeToken/blob/main/docs/cli.md" rel="noopener">CLI reference</a>, <a href="https://github.com/FlashML-org/FreeToken/blob/main/docs/install.md" rel="noopener">install</a>, <a href="https://github.com/FlashML-org/FreeToken/blob/main/docs/models.md" rel="noopener">supported models</a>.</li>
+      <li>Portable Computer and the DGX Spark — Perplexity's <a href="https://www.perplexity.ai/hub/products/portable-computer" rel="noopener">product page</a> and <a href="https://www.perplexity.ai/help-center/en/articles/20260915-what-is-portable-computer.md" rel="noopener">help-centre article</a>; NVIDIA on <a href="https://blogs.nvidia.com/blog/local-ai-perplexity-windows-pcs/" rel="noopener">Windows support</a> and the <a href="https://blogs.nvidia.com/blog/local-ai-dgx-spark-64gb-sync/" rel="noopener">64 GB DGX Spark</a>.</li>
+      <li>NVIDIA Container Toolkit — the <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html" rel="noopener">install guide</a>. What the site counts — Vercel's <a href="https://vercel.com/docs/analytics/privacy-policy" rel="noopener">Web Analytics privacy documentation</a>.</li>
+      <li>Our own claims are audited in the <a href="/sovereignty">Sovereignty Ledger</a>; the code and its tests are <a href="https://github.com/mlmrx/SovereignAI" rel="noopener">on GitHub</a>.</li>
+    </ul>
+  </article>
+</main>
+
+<footer class="shell-foot">
+  <div class="shell-in">
+    <div class="mark"><svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#d97757" d="M50 4 90 27v46L50 96 10 73V27z"/><path fill="#1b1a18" d="M34 29h34v10H45v7h18v10H45v7h23v10H34z"/></svg> SovereignAI</div>
+    <div class="cols">
+      <a href="/">Home</a>
+      <a href="/watch">Watch</a>
+      <a href="/a-day">A day with it</a>
+      <a href="/command-center">Command center</a>
+      <a href="/playground">Playground</a>
+      <a href="/what-is-sovereign-ai">What is sovereign AI?</a>
+      <a href="/why">The thesis</a>
+      <a href="/sovereignty">Sovereignty ledger</a>
+      <a href="/blog">Blog</a>
+      <a href="/answers">Answers</a>
+      <a href="/three-questions">The three questions</a>
+      <a href="/faq">FAQ</a>
+      <a href="/#install">Run the trial</a>
+      <a href="/#access">GitHub</a>
+    </div>
+    <p>Own every layer you can. Rent nothing you can&#39;t walk away from. · SovereignAI by Unify Dynamics · fair-source licensed (FSL-1.1-MIT), MIT after two years.</p>
+    <p>This website counts visits with Vercel Web Analytics: the page, the referrer, a city-level location, the browser and the device type. No cookies, no cross-site tracking, and a visitor’s session is discarded after 24 hours. Your SovereignAI instance reports nothing to anyone, ever.</p>
+  </div>
+</footer>
+
+</body>
+</html>

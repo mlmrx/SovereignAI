@@ -13,6 +13,11 @@
 <meta property="og:description" content="Notes from building a private AI you actually own — the local-first wave, honest model sizing, what we refuse to build, and what changed this week." />
 <meta property="og:url" content="https://mysovereign.ai/blog" />
 <meta property="og:site_name" content="SovereignAI" />
+<meta property="og:image" content="https://mysovereign.ai/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Sovereign AI. You own every layer. Runs on your machine, remembers with receipts, proves you can leave." />
+<meta name="twitter:image" content="https://mysovereign.ai/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="The SovereignAI blog" />
 <meta name="twitter:description" content="Notes from building a private AI you actually own." />
@@ -77,6 +82,13 @@
       "url": "https://mysovereign.ai/blog/sovereignai-and-perplexity-portable-computer",
       "datePublished": "2026-08-25",
       "description": "Same machine, shared GPU, two different jobs — with a hard line between what we verified, what Perplexity has stated, and what nobody has documented yet."
+    },
+    {
+      "@type": "BlogPosting",
+      "headline": "What changed since August, and what we had wrong",
+      "url": "https://mysovereign.ai/blog/what-changed-since-august",
+      "datePublished": "2026-12-28",
+      "description": "Four months after launch we re-read every claim on this site against its source. What was wrong the day we wrote it, what changed around us, the December model shelf, and what is still not done."
     }
   ]
 }
@@ -99,11 +111,20 @@
   .guides .post { padding-left: 24px; }
   .guides .post::before { content: none; }
   .sig-intro { color: var(--dim); font-size: 0.9rem; margin: 0 0 12px; }
-  .sig-archive { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 6px; font-size: 0.9rem; }
-  .sig-archive li { display: flex; gap: 10px; align-items: baseline; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 5px; background: var(--sheet); }
+  .sig-archive { list-style: none; padding: 0; margin: 0 0 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; font-size: 0.9rem; }
+  .sig-archive li { display: flex; gap: 10px; align-items: baseline; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 5px; background: var(--sheet); margin: 0; }
   .sig-archive a { color: inherit; text-decoration: none; font-weight: 600; }
   .sig-archive a:hover { color: var(--terra); text-decoration: underline; }
-  .sig-count { color: var(--dim); font-size: 0.78rem; margin-left: auto; font-variant-numeric: tabular-nums; }
+  .sig-count { color: var(--dim); font-size: 0.78rem; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* The archive grows by a row a week. Six stay in view; the rest fold behind a
+     checkbox, which needs no script and leaves every link in the markup for
+     crawlers and for anyone searching the page. */
+  .sig-more { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+  .sig-more:not(:checked) ~ .sig-archive li:nth-child(n+7) { display: none; }
+  .sig-more-label { display: inline-block; cursor: pointer; color: var(--terra); font-size: 0.82rem; font-weight: 650; letter-spacing: 0.04em; margin: 2px 0 6px; }
+  .sig-more-label:hover { text-decoration: underline; }
+  .sig-more:focus-visible ~ .sig-more-label { outline: 2px solid var(--terra); outline-offset: 3px; }
+  .sig-more:checked ~ .sig-more-label .sig-closed, .sig-more:not(:checked) ~ .sig-more-label .sig-open { display: none; }
   .house { border-top: 1px solid var(--rule); margin-top: 40px; padding-top: 22px; font-size: 0.9rem; color: var(--dim); }
   @media (prefers-reduced-motion: reduce) { .post:hover { transform: none; } }
   @media (max-width: 640px) { .post { padding-left: 24px; } .post::before { position: static; display: inline-grid; margin-bottom: 10px; } }
@@ -134,7 +155,19 @@
   <div class="wrap">
     <p class="eyebrow">Blog · notes from the workshop</p>
     <h1 class="serif">What we learned building an AI you actually own</h1>
-    <p class="lede">Start with what it is. Then the week that made it timely. Then one mechanism taken apart, down to the bytes. Below those, the guides: real hardware, real engines, every command checked. Each post stands on its own and names its sources.</p>
+    <p class="lede">Start with what it is. Then the week that made it timely. Then one mechanism taken apart, down to the bytes. Below those, the guides: real hardware, real engines, every command checked, and corrected in December where four months had moved the facts. Each post stands on its own and names its sources.</p>
+
+    <p class="series-head">Latest · December 28, 2026</p>
+    <ul class="posts guides">
+      <li>
+        <a class="post" href="/blog/what-changed-since-august">
+          <p class="when">Corrections · seven minutes</p>
+          <h2 class="serif">What changed since August, and what we had wrong</h2>
+          <p>Four months after launch we re-read every claim on this site against its source. What was wrong the day we wrote it, what changed around us, the December model shelf, and what is still not done.</p>
+          <span class="go">Read it →</span>
+        </a>
+      </li>
+    </ul>
 
     <p class="series-head">Launch week · August 25, 2026 · three parts, in reading order</p>
     <ol class="posts">
@@ -203,6 +236,7 @@
 
     <p class="series-head">Signals · what shipped elsewhere, weekly, assembled automatically</p>
     <p class="sig-intro">Each week a machine reads the release feeds and model registries listed in the repository and formats what is new. No summarizing, no commentary, no editor — every line is a project's own announcement, linked back to it. The written posts above are the ones we stand behind; these are the raw record beside them.</p>
+    <input class="sig-more" type="checkbox" id="sig-more" />
     <ul class="sig-archive">
 <!-- watchtower:signals -->
         <li><a href="/blog/signals-2026-12-28">Week of December 28, 2026</a> <span class="sig-count">12 items</span></li>
@@ -224,9 +258,10 @@
         <li><a href="/blog/signals-2026-09-07">Week of September 7, 2026</a> <span class="sig-count">12 items</span></li>
         <li><a href="/blog/signals-2026-08-30">Week of August 30, 2026</a> <span class="sig-count">20 items</span></li>
     </ul>
+    <label class="sig-more-label" for="sig-more"><span class="sig-closed">Show every week since August 2026</span><span class="sig-open">Show only the latest six</span></label>
 
     <div class="house">
-      <p><strong>House rules.</strong> Every post links its sources. Every product claim names the shipped mechanism behind it, and where something is not sovereign yet we say so — the same rule as the <a href="/sovereignty">Sovereignty Ledger</a>. No newsletter, and no tracking at all — the counter this used to point at was never switched on, so it was removed rather than left standing as a claim.</p>
+      <p><strong>House rules.</strong> Every post links its sources. Every product claim names the shipped mechanism behind it, and where something is not sovereign yet we say so — the same rule as the <a href="/sovereignty">Sovereignty Ledger</a>. No newsletter. The site counts visits without cookies, and the footer of every page lists exactly what is recorded.</p>
       <p><strong>Following along.</strong> There is no mailing list to join, because a mailing list is a copy of your address in our hands. Instead there is <a href="/feed.xml">an Atom feed</a>: paste that link into any reader and it pulls new posts on your schedule, tells us nothing, and needs no account. Reading with the feed is the sovereign way to read a blog, and it would be strange for this one not to offer it.</p>
     </div>
   </div>
@@ -252,7 +287,7 @@
       <a href="/#access">GitHub</a>
     </div>
     <p>Own every layer you can. Rent nothing you can&#39;t walk away from. · SovereignAI by Unify Dynamics · fair-source licensed (FSL-1.1-MIT), MIT after two years.</p>
-    <p>This website counts nothing: no analytics, no cookie-less counter, no cross-site tracking. Your SovereignAI instance reports nothing to anyone either.</p>
+    <p>This website counts visits with Vercel Web Analytics: the page, the referrer, a city-level location, the browser and the device type. No cookies, no cross-site tracking, and a visitor’s session is discarded after 24 hours. Your SovereignAI instance reports nothing to anyone, ever.</p>
   </div>
 </footer>
 

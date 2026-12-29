@@ -6,7 +6,7 @@
 #   docker compose --profile ollama up -d
 #
 # Pull models into the durable Ollama volume:
-#   docker compose exec ollama ollama pull llama3.1
+#   docker compose exec ollama ollama pull gemma4:e4b
 #
 # The containerized Ollama below runs on the CPU. To give it the GPU, add the
 # overlay (NVIDIA Container Toolkit required — see docker-compose.gpu.yml):

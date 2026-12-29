@@ -16,12 +16,14 @@ import { createApp } from '../src/server.js';
 
 const GB = 1024 ** 3;
 const LOCAL = { freetoken: { enabled: false, local: true } };
-const QWEN = 'Qwen/Qwen3.6-35B-A3B';
+const QWEN = 'Qwen/Qwen4-35B-A3B';
 const GPT_OSS_20B = 'openai/gpt-oss-20b';
 const GEMMA = 'google/gemma-4-26B-A4B-it';
 const GPT_OSS_120B = 'openai/gpt-oss-120b';
 // The one sparse entry Ollama pulls directly: its base is an Ollama tag, and it overrides the tier's engine.
 const NEMOTRON = 'nemotron-3.5-lightning:30b';
+const QWEN_OLLAMA = 'qwen4:35b-a3b';
+const LFM_SPARSE = 'lfm2.5:24b';
 
 const moeGroup = (shelf) => shelf.roles.find((group) => group.role === 'frontier-moe');
 const byBase = (models) => Object.fromEntries(models.map((model) => [model.base, model]));
@@ -43,14 +45,26 @@ test('the frontier MoE tier is last, served by FreeToken, and every entry is an 
     assert.ok(model.license && model.why, `${model.base}: license and why`);
     if (effectiveEngine(model, group) === 'freetoken') assert.equal(model.hf, model.base, `${model.base}: base is the Hugging Face id ft serve takes`);
   }
-  // One entry overrides the group's engine: Ollama pulls its GGUF directly, so
-  // its base is an Ollama library tag and its hf pointer is the upstream repo.
+  // Some entries override the group's engine: Ollama pulls their GGUF directly,
+  // so the base is an Ollama library tag and the hf pointer is the upstream repo.
   const nemotron = group.models.find((m) => m.base === NEMOTRON);
   assert.equal(nemotron.engine, 'ollama');
   assert.equal(effectiveEngine(nemotron, group), 'ollama', 'the entry’s own engine wins over the group’s');
   assert.match(nemotron.base, /^[a-z0-9.-]+:[a-z0-9]+$/, 'an Ollama library tag, not a Hugging Face id');
   assert.equal(nemotron.hf, 'nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16');
-  assert.equal(group.models.indexOf(nemotron), group.models.findIndex((m) => m.base === GPT_OSS_120B) - 1, 'after gemma-4, before gpt-oss-120b');
+  // FreeToken-served entries first, then the ones Ollama pulls: the group's
+  // job text says "except the entries marked Ollama", so they sit together.
+  const engines = group.models.map((m) => effectiveEngine(m, group));
+  assert.deepEqual(engines, [...engines].sort(), 'freetoken entries precede ollama entries');
+  assert.deepEqual(servedBy(group, 'ollama').map((m) => m.base), [QWEN_OLLAMA, NEMOTRON, LFM_SPARSE]);
+  for (const model of servedBy(group, 'ollama')) {
+    assert.match(model.base, /^[a-z0-9.-]+:[a-z0-9-]+$/, `${model.base}: an Ollama library tag`);
+    assert.ok(Number.isFinite(model.downloadGB), `${model.base}: sized by its real download`);
+  }
+  // Qwen4 is on both rails, and they are different deployments of one model.
+  const qwenOllama = group.models.find((m) => m.base === QWEN_OLLAMA);
+  assert.equal(qwenOllama.hf, QWEN, 'the Ollama entry points at the same card for its licence');
+  assert.equal(qwenOllama.downloadGB, 37, 'the library lists 37 GB: 35B of experts plus a 20B n-gram table');
   assert.ok(servedBy(group, 'freetoken').length >= 4, 'the FreeToken-served tier keeps its four');
   assert.deepEqual(
     sparseCandidates().map((c) => c.base),
@@ -58,6 +72,7 @@ test('the frontier MoE tier is last, served by FreeToken, and every entry is an 
     'sparseCandidates mirrors the FreeToken-served entries of the tier'
   );
   assert.ok(!sparseCandidates().some((c) => c.base === NEMOTRON), 'FreeToken’s model list does not name Nemotron, so ft serve is not claimed for it');
+  assert.ok(!sparseCandidates().some((c) => c.base === LFM_SPARSE), 'nor any Liquid model');
   assert.ok(sparseCandidates().every((c) => Object.keys(c).sort().join() === 'activeParamsB,base,paramsB'));
 });
 
@@ -76,11 +91,18 @@ test('sparse entries size their TOTAL params against RAM, exactly like dense ent
   assert.equal(at32[GEMMA].fit, 'tight');
   assert.equal(at32[GPT_OSS_120B].approxGBAtQ4, 70.2);
   assert.equal(at32[GPT_OSS_120B].fit, 'too-big');
-  assert.equal(at32[NEMOTRON].approxGBAtQ4, 18, '30B total × 0.6 — the whole weight set, since Ollama keeps it resident');
-  assert.equal(at32[NEMOTRON].fit, 'tight', '18 GB against a 19.2 GB budget, over the 14.4 GB comfort line');
+  assert.equal(at32[NEMOTRON].approxGBAtQ4, 25, 'the Q4 build Ollama lists — not 30B × 0.6 = 18, which is what the August shelf claimed');
+  assert.equal(at32[NEMOTRON].fit, 'too-big', '25 GB against a 19.2 GB budget: the August shelf called this a tight fit, and it was wrong');
+  assert.equal(at32[LFM_SPARSE].approxGBAtQ4, 15);
+  assert.equal(at32[LFM_SPARSE].fit, 'tight', '15 GB against a 19.2 GB budget, over the 14.4 GB comfort line');
+  assert.equal(at32[QWEN_OLLAMA].fit, 'too-big', '37 GB does not fit 32');
 
   const at48 = byBase(moeGroup(shelfWithFit({ totalMemoryBytes: 48 * GB, endpointLocal: true, engines: LOCAL })).models);
-  assert.equal(at48[NEMOTRON].fit, 'fits', '18 GB against a 28.8 GB budget');
+  assert.equal(at48[NEMOTRON].fit, 'tight', '25 GB against a 28.8 GB budget, over the 21.6 GB comfort line');
+
+  const at64 = byBase(moeGroup(shelfWithFit({ totalMemoryBytes: 64 * GB, endpointLocal: true, engines: LOCAL })).models);
+  assert.equal(at64[NEMOTRON].fit, 'fits', '25 GB against a 38.4 GB budget');
+  assert.equal(at64[QWEN_OLLAMA].fit, 'tight', '37 GB against a 38.4 GB budget');
 
   const at128 = byBase(moeGroup(shelfWithFit({ totalMemoryBytes: 128 * GB, endpointLocal: true, engines: LOCAL })).models);
   assert.equal(at128[QWEN].fit, 'fits');
@@ -114,7 +136,7 @@ test('each entry is sized against this machine only when ITS engine is local', (
   assert.ok(servedBy(moeGroup(ollamaLocalOnly), 'freetoken').every((m) => m.fit === null), 'a remote FreeToken is not sized against this RAM');
   assert.ok(servedBy(moeGroup(ollamaLocalOnly), 'freetoken').every((m) => m.gpuFit === null), 'a remote FreeToken is not sized against this GPU either');
   const nemotronHome = byBase(moeGroup(ollamaLocalOnly).models)[NEMOTRON];
-  assert.equal(nemotronHome.fit, 'tight', 'the Ollama-served sparse entry follows the Ollama gate, not FreeToken’s');
+  assert.equal(nemotronHome.fit, 'too-big', 'the Ollama-served sparse entry follows the Ollama gate, not FreeToken’s — and is sized, where FreeToken’s are not');
   assert.equal(nemotronHome.gpuFit, null, 'and never carries gpuFit, even with a GPU in hand');
   assert.ok(dense(ollamaLocalOnly).every((m) => ['fits', 'tight', 'too-big'].includes(m.fit)), 'dense entries keep the Ollama locality');
 
@@ -197,7 +219,7 @@ test('estimateSparseFit picks the largest sparse model that clears BOTH the RAM 
   const desktop = estimateSparseFit({ totalMemoryBytes: 64 * GB, vramBytes: 24 * GB, engineLocal: true, candidates });
   assert.equal(desktop.largest.base, QWEN);
   assert.equal(desktop.largest.paramsB, 35);
-  assert.match(desktop.reasoning, /Qwen\/Qwen3\.6-35B-A3B \(35B total\)/);
+  assert.match(desktop.reasoning, /Qwen\/Qwen4-35B-A3B \(35B total\)/);
 });
 
 test('estimateSparseFit is honest when nothing fits, when the engine is remote, and when VRAM is unknown', () => {
@@ -497,7 +519,8 @@ test('detectGpu re-probes an unknown result after the retry window, but keeps a 
 test('shelfFit sizes a configured model id, in the shelf badge’s own words', () => {
   const RAM32 = 32 * GB;
   const fit = shelfFit('qwen3.8:27b', { totalMemoryBytes: RAM32 });
-  assert.equal(fit.needGB, 16.2, '27B × 0.6 GB/B at Q4');
+  assert.equal(fit.needGB, 18, 'the 18 GB the Ollama library lists for the Q4 build');
+  assert.equal(fit.sizedBy, 'download');
   assert.equal(fit.budgetGB, 19.2, '60% of 32 GB is the usable budget');
   assert.equal(fit.fit, 'tight');
   assert.equal(fit.label, FIT_LABELS.tight);
@@ -507,13 +530,15 @@ test('shelfFit sizes a configured model id, in the shelf badge’s own words', (
   assert.equal(shelfFit('QWEN3.8:27B', { totalMemoryBytes: RAM32 })?.base, 'qwen3.8:27b', 'case is not identity');
   assert.equal(shelfFit('qwen3.8:27b:latest', { totalMemoryBytes: RAM32 })?.base, 'qwen3.8:27b', "Ollama's :latest suffix");
   assert.equal(shelfFit('Qwen/Qwen3.8-27B', { totalMemoryBytes: RAM32 })?.base, 'qwen3.8:27b', 'the Hugging Face id finds the same entry');
-  assert.equal(shelfFit('LiquidAI/LFM2.5-2.6B-GGUF', { totalMemoryBytes: RAM32 })?.needGB, 1.6, 'the hf.co/ prefix is not part of the name');
+  assert.equal(shelfFit('hf.co/LiquidAI/LFM3-1.7B', { totalMemoryBytes: RAM32 })?.needGB, 1.1, 'the hf.co/ prefix is not part of the name');
+  assert.equal(shelfFit(QWEN, { totalMemoryBytes: RAM32 })?.sizedBy, 'rule', 'a FreeToken entry has no Ollama download to quote');
+  assert.equal(shelfFit(QWEN_OLLAMA, { totalMemoryBytes: RAM32 })?.needGB, 37, 'the Ollama tag finds the Ollama deployment, not the FreeToken one that shares its card');
   assert.equal(shelfFit(QWEN, { totalMemoryBytes: RAM32 })?.architecture, 'moe', 'a sparse entry sizes on TOTAL params, as it must');
 
   // Unknown stays unknown: no parameter count, no claim.
   assert.equal(shelfFit('someone/private-finetune', { totalMemoryBytes: RAM32 }), null);
   assert.equal(shelfFit('', { totalMemoryBytes: RAM32 }), null);
-  assert.equal(shelfFit('qwen3:8b', { totalMemoryBytes: 0 }), null, 'a machine whose memory could not be read gets no verdict');
+  assert.equal(shelfFit('qwen3.5:9b', { totalMemoryBytes: 0 }), null, 'a machine whose memory could not be read gets no verdict');
 });
 
 // "Comfortable from ~X GB" has to be a machine someone can buy, and it has to
@@ -524,9 +549,18 @@ test('the comfortable-from threshold matches the prose the shelf cards already c
   const at = (id) => shelfFit(id, { totalMemoryBytes: 32 * GB }).comfortableFromGB;
   assert.equal(at('qwen3.8:27b'), 48, "the reasoning entry says 'tight there, comfortable from 48'");
   assert.equal(at(QWEN), 48, "35B-A3B says 'comfortable from 48 GB of RAM, borderline at 32'");
-  assert.equal(at(NEMOTRON), 48, "Nemotron says '32 GB of RAM is tight and 48 comfortable'");
-  assert.equal(at('qwen3:8b'), 16, 'a small model does not demand a workstation');
-  for (const id of [QWEN, NEMOTRON, 'qwen3.8:27b', 'qwen3:8b', GPT_OSS_120B]) {
+  assert.equal(at(NEMOTRON), 64, "Nemotron says '48 GB of RAM is tight and 64 comfortable'");
+  assert.equal(at(QWEN_OLLAMA), 96, "Qwen4 under Ollama says 'tight on 64 GB of RAM, comfortable from 96'");
+  assert.equal(at('gemma4:12b'), 24, "Gemma 4 12B says 'tight on 16 GB, comfortable from 24'");
+  assert.equal(at('qwen3.5:9b'), 16, 'a small model does not demand a workstation');
+  // And the prose itself says so — this is the half that catches an edited number.
+  const why = (id) => MODEL_SHELF.flatMap((group) => group.models).find((model) => model.base === id).why;
+  assert.match(why('qwen3.8:27b'), /tight on a 32 GB machine, comfortable from 48/);
+  assert.match(why(QWEN), /comfortable from 48 GB, borderline at 32/);
+  assert.match(why(NEMOTRON), /48 GB of RAM is tight and 64 comfortable/);
+  assert.match(why(QWEN_OLLAMA), /tight on 64 GB of RAM, comfortable from 96/);
+  assert.match(why('gemma4:12b'), /Tight on 16 GB, comfortable from 24/);
+  for (const id of [QWEN, NEMOTRON, QWEN_OLLAMA, 'qwen3.8:27b', 'qwen3.5:9b', 'gemma4:12b', GPT_OSS_120B]) {
     const roomy = shelfFit(id, { totalMemoryBytes: shelfFit(id, { totalMemoryBytes: 32 * GB }).comfortableFromGB * GB });
     assert.equal(roomy.fit, 'fits', `${id} must actually fit at the size we send people shopping for`);
   }

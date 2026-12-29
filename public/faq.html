@@ -12,6 +12,11 @@
 <meta property="og:description" content="Offline use, local models, importing your AI history, verified exports, real deletion, licensing, cost, and the limitations we do not hide." />
 <meta property="og:url" content="https://mysovereign.ai/faq" />
 <meta property="og:site_name" content="SovereignAI" />
+<meta property="og:image" content="https://mysovereign.ai/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Sovereign AI. You own every layer. Runs on your machine, remembers with receipts, proves you can leave." />
+<meta name="twitter:image" content="https://mysovereign.ai/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="SovereignAI FAQ" />
 <meta name="twitter:description" content="Direct answers about running a private AI on hardware you own." />
@@ -52,7 +57,7 @@
     {
       "@type": "Question",
       "name": "Which AI models can I use with it?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Local open-weight models are the default, through Ollama or any OpenAI-compatible server such as llama.cpp or vLLM. Frontier-class sparse mixture-of-experts models — gpt-oss-20b and gpt-oss-120b, Qwen3.6-35B-A3B, Gemma 4 26B-A4B — run locally too, on one NVIDIA gaming GPU plus host RAM through the FreeToken engine, which SovereignAI recognizes, health-checks, and sizes for your machine. You can also use a frontier model with your own API key. Models are chosen per persona and swappable in minutes, and when a remote model is used the disclosure appears on screen at the point of use." }
+      "acceptedAnswer": { "@type": "Answer", "text": "Local open-weight models are the default, through Ollama or any OpenAI-compatible server such as llama.cpp or vLLM. Frontier-class sparse mixture-of-experts models — gpt-oss-20b and gpt-oss-120b, Qwen4-35B-A3B, Gemma 4 26B-A4B — run locally too, on one NVIDIA gaming GPU plus host RAM through the FreeToken engine, which SovereignAI recognizes, health-checks, and sizes for your machine. You can also use a frontier model with your own API key. Models are chosen per persona and swappable in minutes, and when a remote model is used the disclosure appears on screen at the point of use." }
     },
     {
       "@type": "Question",
@@ -82,7 +87,7 @@
     {
       "@type": "Question",
       "name": "How is this different from Perplexity's Portable Computer?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Portable Computer runs Perplexity's agent on an NVIDIA DGX Spark today (RTX PCs to follow, Linux first) and asks before sending a step to a cloud model — an instinct we share. It still needs a Perplexity subscription and account, its Gmail, Drive, Slack and GitHub connectors sign in on your behalf without saying where those credentials live, and it does not say where your memory lives, how you export it, or whether you can read the code. SovereignAI needs no account, holds no credentials, runs on the laptop you already have (small models anywhere, frontier-class sparse models on a 4 to 8 GB GPU plus RAM through FreeToken), records where every memory came from, shows exactly what leaves before any remote call, and exports everything into a documented, checksummed file. They are also different jobs: theirs is an agent harness for tasks; ours is the memory, knowledge, and exit you own underneath whatever you run." }
+      "acceptedAnswer": { "@type": "Answer", "text": "As of December 2026, Portable Computer runs Perplexity's agent on an NVIDIA DGX Spark, or on a Windows or Linux PC with an RTX GPU of 24 GB or more, and asks before sending a step to a cloud model — an instinct we share. It needs a Perplexity subscription and sign-in, and Perplexity's help centre says its memory is a cloud feature that is not available in local mode. The pages we could read do not say where its connectors keep your credentials, how you would export what it knows, or whether you can read the code. SovereignAI needs no account, holds no credentials, runs on the laptop you already have (small models anywhere, frontier-class sparse models on a 4 to 8 GB GPU plus RAM through FreeToken), keeps its memory on your disk with a record of where each fact came from, shows exactly what leaves before any remote call, and exports everything into a documented, checksummed file. They are also different jobs: theirs is an agent harness for tasks; ours is the memory, knowledge, and exit you own underneath whatever you run. Portable Computer now accepts local MCP servers, which is how the two would meet; we have not tested that pairing." }
     },
     {
       "@type": "Question",
@@ -126,7 +131,7 @@
 
 <main>
   <div class="wrap">
-    <p class="eyebrow">Frequently asked · updated August 2026</p>
+    <p class="eyebrow">Frequently asked · updated December 2026</p>
     <h1 class="serif">Questions about running your own AI</h1>
     <p class="lede">Direct answers, including the unflattering ones. If something isn't solved, this page says so.</p>
 
@@ -159,7 +164,7 @@
 
     <div class="qa">
       <h3>Which AI models can I use with it?</h3>
-      <p>Local open-weight models are the default, through Ollama or any OpenAI-compatible server such as llama.cpp or vLLM. Frontier-class sparse mixture-of-experts models — gpt-oss-20b and gpt-oss-120b, Qwen3.6-35B-A3B, Gemma 4 26B-A4B — run locally too, on one NVIDIA gaming GPU plus host RAM through the FreeToken engine, which SovereignAI recognizes, health-checks, and sizes for your machine. You can also use a frontier model with your own API key. Models are chosen per persona and swappable in minutes, and when a remote model is used the disclosure appears on screen at the point of use.</p>
+      <p>Local open-weight models are the default, through Ollama or any OpenAI-compatible server such as llama.cpp or vLLM. Frontier-class sparse mixture-of-experts models — gpt-oss-20b and gpt-oss-120b, Qwen4-35B-A3B, Gemma 4 26B-A4B — run locally too, on one NVIDIA gaming GPU plus host RAM through the FreeToken engine, which SovereignAI recognizes, health-checks, and sizes for your machine. You can also use a frontier model with your own API key. Models are chosen per persona and swappable in minutes, and when a remote model is used the disclosure appears on screen at the point of use.</p>
     </div>
 
     <div class="qa">
@@ -189,7 +194,7 @@
 
     <div class="qa">
       <h3>How is this different from Perplexity's Portable Computer?</h3>
-      <p>Portable Computer runs Perplexity's agent on an NVIDIA DGX Spark today (RTX PCs to follow, Linux first) and asks before sending a step to a cloud model — an instinct we share. It still needs a Perplexity subscription and account, its Gmail, Drive, Slack and GitHub connectors sign in on your behalf without saying where those credentials live, and it does not say where your memory lives, how you export it, or whether you can read the code. SovereignAI needs no account, holds no credentials, runs on the laptop you already have (small models anywhere, frontier-class sparse models on a 4 to 8 GB GPU plus RAM through FreeToken), records where every memory came from, shows exactly what leaves before any remote call, and exports everything into a documented, checksummed file. They are also different jobs: theirs is an agent harness for tasks; ours is the memory, knowledge, and exit you own underneath whatever you run.</p>
+      <p>As of December 2026, Portable Computer runs Perplexity's agent on an NVIDIA DGX Spark, or on a Windows or Linux PC with an RTX GPU of 24 GB or more, and asks before sending a step to a cloud model — an instinct we share. It needs a Perplexity subscription and sign-in, and Perplexity's help centre says its memory is a cloud feature that is not available in local mode. The pages we could read do not say where its connectors keep your credentials, how you would export what it knows, or whether you can read the code. SovereignAI needs no account, holds no credentials, runs on the laptop you already have (small models anywhere, frontier-class sparse models on a 4 to 8 GB GPU plus RAM through FreeToken), keeps its memory on your disk with a record of where each fact came from, shows exactly what leaves before any remote call, and exports everything into a documented, checksummed file. They are also different jobs: theirs is an agent harness for tasks; ours is the memory, knowledge, and exit you own underneath whatever you run. Portable Computer now accepts local MCP servers, which is how the two would meet; we have not tested that pairing.</p>
     </div>
 
     <div class="qa">
@@ -235,7 +240,7 @@
       <a href="/#access">GitHub</a>
     </div>
     <p>Own every layer you can. Rent nothing you can&#39;t walk away from. · SovereignAI by Unify Dynamics · fair-source licensed (FSL-1.1-MIT), MIT after two years.</p>
-    <p>This website counts nothing: no analytics, no cookie-less counter, no cross-site tracking. Your SovereignAI instance reports nothing to anyone either.</p>
+    <p>This website counts visits with Vercel Web Analytics: the page, the referrer, a city-level location, the browser and the device type. No cookies, no cross-site tracking, and a visitor’s session is discarded after 24 hours. Your SovereignAI instance reports nothing to anyone, ever.</p>
   </div>
 </footer>
 

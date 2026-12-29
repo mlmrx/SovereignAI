@@ -11,6 +11,7 @@
  *   node scripts/answers-publish.js                  publish the next one
  *   node scripts/answers-publish.js --count=3        publish the next three
  *   node scripts/answers-publish.js --all            publish every remaining
+ *   node scripts/answers-publish.js --refresh        re-render the published ones from the bank
  *
  * It publishes REVIEWED answers only, in bank order, one page each. When the
  * reviewed bank is exhausted it publishes nothing and asks for more — the
@@ -23,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ANSWERS } from '../src/answers/bank.js';
 import { renderAnswerPage, answerFile, answerRoute } from '../src/answers/render.js';
-import { addRoute, addToIgnore, addToSitemap, addToIndex } from '../src/answers/wire.js';
+import { addRoute, addToIgnore, addToSitemap, addToIndex, touchSitemap } from '../src/answers/wire.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const rd = (f) => fs.readFileSync(path.join(root, f), 'utf8');
@@ -51,7 +52,32 @@ function publishOne(answer) {
   wr('public/answers.html', addToIndex(rd('public/answers.html'), { route, question: answer.question, date: answer.written }));
 }
 
+/**
+ * Re-render every answer that is already on the site from the bank as it is
+ * now — how a correction reaches a published page. Publishes nothing new, and
+ * moves the sitemap date only for an answer that carries an `updated` date.
+ */
+function refresh() {
+  const live = ANSWERS.filter((a) => a.reviewed && published(a.slug));
+  let changed = 0;
+  for (const answer of live) {
+    const file = `public/${answerFile(answer.slug)}`;
+    const next = renderAnswerPage(answer);
+    if (rd(file).replace(/\r\n/g, '\n') === next.replace(/\r\n/g, '\n')) continue;
+    changed++;
+    if (dryRun) {
+      console.log(`  would refresh  ${answerRoute(answer.slug)}`);
+      continue;
+    }
+    wr(file, next);
+    if (answer.updated) wr('public/sitemap.xml', touchSitemap(rd('public/sitemap.xml'), answerRoute(answer.slug), answer.updated));
+    console.log(`  refreshed  ${answerRoute(answer.slug)}`);
+  }
+  console.log(`${live.length} published answer(s); ${changed} differ from the bank.`);
+}
+
 function main() {
+  if (argv.includes('--refresh')) return refresh();
   const queue = pending();
   const reviewed = ANSWERS.filter((a) => a.reviewed).length;
   const drafts = ANSWERS.length - reviewed;

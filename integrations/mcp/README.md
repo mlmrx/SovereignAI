@@ -47,9 +47,11 @@ args = ["--no-warnings", "C:/path/to/SovereignAI/bin/sovereign.js", "mcp"]
 env = { SOVEREIGN_HOME = "C:/path/to/SovereignAI" }
 ```
 
-## Cursor / Windsurf
+## Cursor / Devin Desktop
 
-`.cursor/mcp.json` (or Windsurf's `mcp_config.json`):
+`.cursor/mcp.json`. Devin Desktop — the editor formerly named Windsurf — reads the same shape from
+`.devin/mcp_config.json` in a project or `~/.config/devin/mcp_config.json` for your user, per its
+documentation in December 2026; we have not re-run this client since the rename.
 
 ```json
 {

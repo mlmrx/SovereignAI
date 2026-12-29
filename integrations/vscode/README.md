@@ -1,6 +1,6 @@
 # SovereignAI for VS Code
 
-Use your SovereignAI workspace without leaving the editor. The extension works in VS Code, Cursor, Windsurf, and VSCodium, and follows the provider, model, memory, and knowledge settings on your SovereignAI server.
+Use your SovereignAI workspace without leaving the editor. The extension works in VS Code, Cursor, and VSCodium, and follows the provider, model, memory, and knowledge settings on your SovereignAI server.
 
 ## Requirements
 
