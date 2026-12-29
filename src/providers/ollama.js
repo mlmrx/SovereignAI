@@ -32,7 +32,7 @@ export const ollama = {
    * for thinking models; absent otherwise), { type: 'delta', text } (0..n), then
    * { type: 'done', usage, stopReason }.
    */
-  async *chatStream({ cfg, model, system, messages, temperature, maxTokens = 32000, signal }) {
+  async *chatStream({ cfg, model, system, messages, temperature, seed, maxTokens = 32000, signal }) {
     const body = {
       model,
       stream: true,
@@ -40,6 +40,10 @@ export const ollama = {
     };
     body.options = { num_predict: maxTokens };
     if (temperature !== null && temperature !== undefined) body.options.temperature = temperature;
+    // Only `sovereign eval` passes a seed, so repeated runs of one question
+    // start from the same sampler state. Chat never sets it: the field is
+    // absent from a chat request, as it always was.
+    if (Number.isInteger(seed)) body.options.seed = seed;
     const res = await safeFetch(`${cfg.baseUrl}/api/chat`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
