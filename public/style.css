@@ -494,6 +494,10 @@ textarea { resize: vertical; line-height: 1.5; }
 /* A fact about this one answer that the person should not have to hover to see. */
 .message-notice { margin: 8px 0 0; padding: 6px 0 6px 12px; border-left: 2px solid var(--accent-border); color: var(--text-soft); font-size: 12px; line-height: 1.5; }
 .message-notice .text-btn { padding: 0; color: var(--accent-bright); font-size: inherit; }
+/* What an answer looked up with its tools: one chip per call, name and a one-line summary, never the result. */
+.tool-calls { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.tool-chip { max-width: 100%; padding: 2px 8px; overflow: hidden; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-soft); font: 10px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.tool-chip.failed { border-color: var(--danger-soft); color: var(--muted); }
 /* Model reasoning: relayed live, never stored. Muted, collapsible, kept apart from the answer. No animation. */
 .message-reasoning { margin: 0 0 10px; padding: 4px 0 4px 12px; border-left: 2px solid var(--border-strong); color: var(--muted); font-size: .9em; }
 .message-reasoning summary { cursor: pointer; list-style: none; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
@@ -663,6 +667,7 @@ textarea { resize: vertical; line-height: 1.5; }
 .persona-fields { display: none; padding: 0 14px 15px; border-top: 1px solid var(--border); }.persona-card.open .persona-fields { display: block; }
 .persona-fields .form-grid { margin-top: 14px; }.persona-fields label { display: flex; flex-direction: column; gap: 5px; color: var(--text-soft); font-size: 10px; }.persona-fields input, .persona-fields select, .persona-fields textarea { width: 100%; }
 .persona-options { display: flex; align-items: center; gap: 14px; margin-top: 12px; }.persona-options .check-row { flex: 0 1 auto; }.persona-options .p-delete { margin-left: auto; }
+.persona-options { flex-wrap: wrap; }.persona-note { margin: 8px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .check-row { display: flex !important; flex-direction: row !important; align-items: flex-start; gap: 10px !important; cursor: pointer; }
 .check-row > input { width: 17px !important; height: 17px; margin: 2px 0 0; accent-color: var(--accent); }
 .check-row > span { display: flex; flex-direction: column; }.check-row strong { color: var(--text); font-size: 12px; }.check-row small { margin-top: 2px; color: var(--muted); font-size: 10px; line-height: 1.5; }
