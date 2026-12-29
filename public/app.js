@@ -141,7 +141,23 @@ function renderInline(value) {
     .replace(/`([^`\n]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|\s)\*([^*\n]+)\*(?=\s|$|[.,;:!?])/g, '$1<em>$2</em>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (match, label, url) =>
+      `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>${linkHost(label, url)}`);
+}
+
+// A link in a reply is written by a model, and a model can be steered by a
+// file it was shown: "[your bank](https://elsewhere.example/?q=…)". The label
+// is the model's; the address is where a click goes. So the host is printed
+// beside any link whose label does not already show it.
+function linkHost(label, url) {
+  let host = '';
+  try {
+    host = new URL(url.replace(/&amp;/g, '&')).hostname;
+  } catch {
+    return '';
+  }
+  if (!host || label.toLowerCase().includes(host.toLowerCase())) return '';
+  return ` <span class="link-host">(${escapeHtml(host)})</span>`;
 }
 
 function renderTextBlocks(source) {

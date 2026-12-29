@@ -464,6 +464,7 @@ textarea { resize: vertical; line-height: 1.5; }
 .message-bubble pre code { display: block; min-width: max-content; padding: 15px 16px; border: 0; background: none; color: #ddd9cf; font-size: 12px; line-height: 1.6; }
 .code-label { display: flex; justify-content: space-between; padding: 6px 9px; border-bottom: 1px solid var(--border); color: var(--muted); font: 10px var(--mono); }
 .message-bubble a { color: var(--accent-bright); text-decoration-color: var(--accent-border); }
+.message-bubble .link-host { color: var(--muted, inherit); font-size: 0.85em; opacity: 0.8; overflow-wrap: anywhere; }
 .message-tools { min-height: 28px; display: flex; align-items: center; gap: 4px; margin-top: 5px; opacity: 0; transition: opacity 150ms ease; }
 .message:hover .message-tools, .message:focus-within .message-tools { opacity: 1; }
 .message-tool { min-height: 27px; display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; font-size: 10px; }
