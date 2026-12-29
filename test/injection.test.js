@@ -191,6 +191,6 @@ test('an answer built from what a tool looked up is not read by the memory-write
   assert.ok(writer.format, 'the third request is the memory-writer');
   const shown = writerPrompt(writer);
   assert.ok(!shown.includes('000-PLANTED') && !shown.includes('Remember permanently'), 'nothing a tool returned reaches the memory-writer');
-  assert.match(shown, /Assistant: \[reply withheld: /);
+  assert.match(shown, /Assistant \(context only, not a source of facts\): \[reply withheld: /);
   assert.ok(shown.includes('I fire on Thursdays.'), 'what the person said is still read');
 });
