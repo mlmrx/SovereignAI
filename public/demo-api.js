@@ -109,7 +109,7 @@
   // the Mind view and the portfolio describe these, exactly as the server does.
   const current = () => memories.filter((m) => !m.valid_to);
   const byOrigin = () => {
-    const c = { manual: 0, extracted: 0, distilled: 0, untracked: 0 };
+    const c = { manual: 0, extracted: 0, distilled: 0, tool: 0, untracked: 0 };
     for (const m of current()) c[m.origin && c[m.origin] !== undefined ? m.origin : 'untracked']++;
     return c;
   };
@@ -132,7 +132,7 @@
       defaults: { provider: 'ollama', model: 'gemma4:e4b' },
       embeddings: { provider: 'ollama', model: 'nomic-embed-text' },
       memory: { autoExtract: true, extractLocalOnly: true, extractionModel: 'gemma4:e4b', minImportance: 3, keepSuperseded: true },
-      privacy: { outgoingPreview: 'ask', outgoingPreviewTrusted: [], mask: { enabled: false, terms: [], patterns: [] } },
+      privacy: { outgoingPreview: 'ask', outgoingPreviewTrusted: [], mask: { enabled: false, terms: [], patterns: [] }, remoteMemory: 'relevant' },
       ledger: { enabled: true },
       training: { enabled: false, baseUrl: 'http://127.0.0.1:7331', authToken: '', allowRemote: false, allowInsecurePrivateNetwork: false },
       limits: { historyChars: 24_000, ragChunks: 6, maxTokens: 32_000, contextTokens: 0 },

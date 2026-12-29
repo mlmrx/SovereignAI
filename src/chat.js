@@ -46,7 +46,16 @@ export async function assembleChatRequest({ store, config, conversationId, perso
   // History is the transcript as stored before this turn is persisted.
   const stored = conversation ? store.listMessages(conversation.id) : [];
   const history = historyClearOfCutValues(trimHistory(stored, config.limits.historyChars), stored, masker);
-  const { system, sources, memories } = await buildSystemPrompt({ store, config, persona, query: text, masker });
+  const { system, sources, memories, memoriesHeld } = await buildSystemPrompt({
+    store,
+    config,
+    persona,
+    query: text,
+    masker,
+    // A local endpoint reads every current note; a remote one reads what
+    // `privacy.remoteMemory` allows (ADR-31).
+    memoryPolicy: local ? 'all' : config.privacy?.remoteMemory ?? 'relevant',
+  });
 
   // The budgets above (history, notes) are measured on the real text; a
   // placeholder can be longer than the value it stands for, so the masked
@@ -86,6 +95,9 @@ export async function assembleChatRequest({ store, config, conversationId, perso
     message: text,
     memories,
     sources,
+    // Current notes that were NOT placed in this request. Reported for a
+    // remote send only, where it answers "what stayed here?" (ADR-31).
+    memoriesHeld: local ? 0 : memoriesHeld,
     // As it leaves — the only form a provider, the declaration or a size may read.
     outgoing,
     // Null when nothing is to be altered (local endpoint, or masking off).
@@ -156,6 +168,9 @@ export async function previewChatRequest({ store, config, body }) {
       history: request.outgoing.history,
       message: request.outgoing.message,
     },
+    // How many current notes stay on this machine for this send, and the
+    // setting that decided it. Null for a local endpoint: nothing leaves.
+    memoryPolicy: request.local ? null : { mode: config.privacy?.remoteMemory ?? 'relevant', held: request.memoriesHeld },
     totals: outgoingTotals(request),
     extraction,
     masked: request.masked.map(({ placeholder, kind, occurrences }) => ({ placeholder, kind, occurrences })),
@@ -207,7 +222,12 @@ export async function handleChat({ store, config, body, sse, signal }) {
     // distinct placeholders stood in for the person's values (ADR-29).
     outgoing: request.local
       ? null
-      : { ...outgoingTotalsForReceipt(request), host: request.endpointHost, masked: request.masked.length },
+      : {
+          ...outgoingTotalsForReceipt(request),
+          host: request.endpointHost,
+          masked: request.masked.length,
+          memoriesHeld: request.memoriesHeld,
+        },
   });
 
   let text = '';
@@ -313,6 +333,11 @@ export async function handleChat({ store, config, body, sse, signal }) {
       model,
       userMessage: message,
       assistantReply: text,
+      // The reply quotes whatever retrieval placed in the prompt. A file is
+      // not something the person said, so it must not be able to write to
+      // memory through the answer: memory-writing reads the person's own
+      // message for this turn and nothing else (ADR-31).
+      replyDrewOnFiles: request.sources.length > 0,
       conversationId: conversation.id,
     }).catch(() => {});
   }
@@ -495,20 +520,26 @@ function historyClearOfCutValues(history, stored, masker) {
   return rest;
 }
 
-async function buildSystemPrompt({ store, config, persona, query, masker }) {
+async function buildSystemPrompt({ store, config, persona, query, masker, memoryPolicy = 'all' }) {
   const parts = [persona.system_prompt];
   let sources = [];
   let memories = [];
+  let memoriesHeld = 0;
 
-  if (persona.use_memory) {
+  if (persona.use_memory && memoryPolicy === 'none') {
+    memoriesHeld = store.listActiveMemories({ limit: 1000 }).length;
+  } else if (persona.use_memory) {
     // Current memories only: a superseded note is kept on disk for the record
     // and never reaches a model (ADR-28). At most the 1000 most recent are
     // considered, so a very large store is ranked from its newest thousand.
     // Notes are cut to a budget too; with a masker, never through a value it
     // would substitute (ADR-29).
-    const selected = selectMemories(store.listActiveMemories({ limit: 1000 }), query, {
+    const current = store.listActiveMemories({ limit: 1000 });
+    const selected = selectMemories(current, query, {
       cut: (content, max) => headWithin(masker, content, max),
+      relevantOnly: memoryPolicy === 'relevant',
     });
+    memoriesHeld = current.length - selected.length;
     if (selected.length > 0) {
       parts.push(MEMORY_BLOCK_HEADER + selected.map(memoryLine).join('\n'));
       // Reported to clients so recall can be shown truthfully: these notes
@@ -536,7 +567,7 @@ async function buildSystemPrompt({ store, config, persona, query, masker }) {
     }
   }
 
-  return { system: parts.join('\n\n---\n\n'), sources, memories };
+  return { system: parts.join('\n\n---\n\n'), sources, memories, memoriesHeld };
 }
 
 // The one place the model is told how to read time in its notes: when a
@@ -545,6 +576,48 @@ async function buildSystemPrompt({ store, config, persona, query, masker }) {
 const MEMORY_BLOCK_HEADER =
   'Relevant long-term notes the user asked you to remember. ' +
   'They are listed oldest first, each with the date it was recorded; a later note is newer and wins when two disagree:\n';
+
+// Words that say nothing about what a message is about. English only: in
+// another language the rule below falls back to any shared word of three
+// letters or more, which holds back less.
+const COMMON_WORDS = new Set(
+  ('a about above after again all also am an and any are as at be because been before being below between both but by can ' +
+    'could did do does doing done down during each few for from further had has have having he her here hers him his how i ' +
+    'if in into is it its just know let like make me more most much my need no nor not now of off on once one only or other ' +
+    'our out over own please same say she should so some such tell than that the their them then there these they thing ' +
+    'things this those through to too under until up us use very want was we were what when where which while who whom ' +
+    'why will with would you your yours').split(' ')
+);
+
+// A run of letters and digits, with a possessive ending kept so it can be
+// dropped: "five-year" is two words, "Dana's" is one.
+const WORD = /[\p{L}\p{N}]+(?:['’]s)?/gu;
+
+// "invoices" and "invoice's" count as "invoice"; nothing cleverer than that.
+function wordKey(word) {
+  const base = word.toLowerCase().replace(/['’]s$/u, '');
+  return base.length > 3 && base.endsWith('s') && !base.endsWith('ss') ? base.slice(0, -1) : base;
+}
+
+/** The words of a message that can tie it to a note: three letters or more, not a common word, at most `max` of them. */
+function contentWords(text, max) {
+  const words = new Set();
+  for (const match of String(text).matchAll(WORD)) {
+    const key = wordKey(match[0]);
+    if (key.length < 3 || COMMON_WORDS.has(key)) continue;
+    words.add(key);
+    if (words.size >= max) break;
+  }
+  return words;
+}
+
+function sharesWord(content, words) {
+  if (words.size === 0) return false;
+  for (const match of String(content).matchAll(WORD)) {
+    if (words.has(wordKey(match[0]))) return true;
+  }
+  return false;
+}
 
 // What each note costs beyond its own text: "- [2026-03-12] " and a newline.
 const NOTE_LINE_OVERHEAD = 16;
@@ -572,17 +645,31 @@ function memoryLine(memory) {
  * query-term overlap, then importance (unrated counts as 5), then recency,
  * and the budget is filled in that order; the last note taken may be cut to
  * fit. `maxChars` counts each note's text plus its "- [date] " prefix.
+ *
+ * `relevantOnly` is the rule for a remote endpoint (ADR-31): a note is
+ * eligible only if it shares a word with the message, common words and plural
+ * endings aside. Everything else stays on the machine, however much room the
+ * budget has. It is word overlap, not understanding: a note that bears on the
+ * question without sharing a word with it is held back too.
  */
 export function selectMemories(
   memories,
   query,
-  { maxChars = 6000, maxItems = 200, maxTerms = 128, maxCandidates = 1000, cut = (content, max) => content.slice(0, max) } = {}
+  {
+    maxChars = 6000,
+    maxItems = 200,
+    maxTerms = 128,
+    maxCandidates = 1000,
+    cut = (content, max) => content.slice(0, max),
+    relevantOnly = false,
+  } = {}
 ) {
   // Both chat input and imported memory can be large. Retrieval must stay
   // predictably bounded because it runs on the single Node event loop before
   // provider streaming begins.
   const current = memories.filter((memory) => memory.valid_to === undefined || memory.valid_to === null);
   const firstCandidate = Math.max(0, current.length - maxCandidates);
+  const asked = relevantOnly ? contentWords(query, maxTerms) : null;
   const candidates = current
     .slice(firstCandidate)
     .map((memory, candidateIndex) => ({
@@ -590,7 +677,7 @@ export function selectMemories(
       index: firstCandidate + candidateIndex,
       content: cut(String(memory.content ?? ''), Math.max(maxChars, 2000)),
     }))
-    .filter((entry) => entry.content);
+    .filter((entry) => entry.content && (!asked || sharesWord(entry.content, asked)));
 
   const wholeStore = candidates.reduce((sum, entry) => sum + entry.content.length + NOTE_LINE_OVERHEAD, 0);
   if (firstCandidate === 0 && candidates.length <= maxItems && wholeStore <= maxChars) {

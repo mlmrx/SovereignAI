@@ -20,6 +20,9 @@ const KEYLESS_PROVIDER_IDS = new Set(['ollama']);
 // The customs declaration (ADR-26): 'ask' shows exactly what would leave
 // before every send to a remote provider; 'off' sends without showing.
 const OUTGOING_PREVIEW_MODES = ['ask', 'off'];
+// Which memory notes a REMOTE provider is sent (ADR-31). A local endpoint
+// always reads every current note.
+const REMOTE_MEMORY_MODES = ['relevant', 'all', 'none'];
 // Masking before a remote send (ADR-29): the list is the person's own and is
 // bounded so one request never compiles an unbounded matcher.
 const MASK_MAX_TERMS = 500;
@@ -74,7 +77,12 @@ export const DEFAULT_CONFIG = {
   // patterns (email, card, iban, phone) are replaced with placeholders and put
   // back locally in the answer. Substitution of what is listed, not
   // anonymisation. The terms are kept here in plain text, in this file only.
-  privacy: { outgoingPreview: 'ask', outgoingPreviewTrusted: [], mask: { enabled: false, terms: [], patterns: [] } },
+  privacy: {
+    outgoingPreview: 'ask',
+    outgoingPreviewTrusted: [],
+    mask: { enabled: false, terms: [], patterns: [] },
+    remoteMemory: 'relevant',
+  },
   // The activity ledger (ADR-30): an append-only, hash-chained record of acts
   // (remote sends, strikes, imports, exports, setting changes), never content.
   // With enabled false nothing is appended; what was already recorded stays.
@@ -404,7 +412,7 @@ function normalizeMemory(value) {
 
 function normalizePrivacy(value) {
   assertPlainObject(value, 'privacy');
-  assertKnownKeys(value, new Set(['outgoingPreview', 'outgoingPreviewTrusted', 'mask']), 'privacy');
+  assertKnownKeys(value, new Set(['outgoingPreview', 'outgoingPreviewTrusted', 'mask', 'remoteMemory']), 'privacy');
   const mode = value.outgoingPreview === undefined
     ? 'ask'
     : stringValue(value.outgoingPreview, 'privacy.outgoingPreview', { min: 1, max: 20, trim: true });
@@ -415,7 +423,14 @@ function normalizePrivacy(value) {
   if (!Array.isArray(trusted)) fail('privacy.outgoingPreviewTrusted must be an array of provider ids');
   // Only known provider ids can be trusted; a typo must fail, not silently gate nothing.
   const ids = trusted.map((entry, index) => providerId(entry, `privacy.outgoingPreviewTrusted[${index}]`));
-  return { outgoingPreview: mode, outgoingPreviewTrusted: [...new Set(ids)], mask: normalizeMask(value.mask) };
+  // A config file written before this setting existed loads as 'relevant'.
+  const remoteMemory = value.remoteMemory === undefined
+    ? 'relevant'
+    : stringValue(value.remoteMemory, 'privacy.remoteMemory', { min: 1, max: 20, trim: true });
+  if (!REMOTE_MEMORY_MODES.includes(remoteMemory)) {
+    fail(`privacy.remoteMemory must be one of: ${REMOTE_MEMORY_MODES.join(', ')}`);
+  }
+  return { outgoingPreview: mode, outgoingPreviewTrusted: [...new Set(ids)], mask: normalizeMask(value.mask), remoteMemory };
 }
 
 // A config file written before masking existed has no `mask`: it loads as off.

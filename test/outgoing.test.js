@@ -31,6 +31,10 @@ const remoteConfig = {
   embeddings: { model: '' },
   // Cognition stays home with a remote chat provider: extraction would skip.
   memory: { autoExtract: true, extractLocalOnly: true },
+  // These tests are about the declaration equalling the request, so there has
+  // to be a note to declare: every current note goes. Which notes a remote
+  // provider is sent by default is test/remote-memory.test.js.
+  privacy: { remoteMemory: 'all' },
 };
 
 function stubRemoteProvider() {
@@ -200,6 +204,7 @@ test('the preview is the request: byte-identical context, nothing written, host 
       approxTokens: Math.ceil(chars / 4),
       host: REMOTE_HOST,
       masked: 0,
+      memoriesHeld: 0,
     });
     assert.equal(meta.outgoing.bytes, manifest.totals.bytes);
     // Masking is off: the declaration says so with two empty lists, not by omission.
@@ -241,7 +246,7 @@ test('with masking on the preview is still the request: placeholders in the decl
   const remote = stubRemoteProvider();
   const t = await startTempApp({
     ...remoteConfig,
-    privacy: { mask: { enabled: true, terms: ['Aurora', 'Windows 11'], patterns: ['email'] } },
+    privacy: { remoteMemory: 'all', mask: { enabled: true, terms: ['Aurora', 'Windows 11'], patterns: ['email'] } },
   });
   try {
     const { persona } = seedWorkspace(t.app.store);
@@ -304,6 +309,7 @@ test('with masking on the preview is still the request: placeholders in the decl
       approxTokens: Math.ceil(chars / 4),
       host: REMOTE_HOST,
       masked: 3,
+      memoriesHeld: 0,
     });
     assert.equal(meta.outgoing.bytes, manifest.totals.bytes);
     // On this machine the words are the person's own: the stream's excerpts and the stored turn.
@@ -391,6 +397,7 @@ test('a local provider never gates: local flag, loopback host, no receipt, and r
       outgoingPreview: 'ask',
       outgoingPreviewTrusted: ['anthropic'],
       mask: { enabled: false, terms: [], patterns: [] },
+      remoteMemory: 'relevant',
     });
     const typo = await t.send('PUT', '/api/config', { privacy: { outgoingPreviewTrusted: ['gemini'] } });
     assert.equal(typo.status, 400);
@@ -485,7 +492,7 @@ test('headless channels do not gate: /api/ask sends to a remote provider straigh
 });
 
 test('privacy config: defaults, the enum, and only known provider ids can be trusted', () => {
-  const defaults = { outgoingPreview: 'ask', outgoingPreviewTrusted: [], mask: { enabled: false, terms: [], patterns: [] } };
+  const defaults = { outgoingPreview: 'ask', outgoingPreviewTrusted: [], mask: { enabled: false, terms: [], patterns: [] }, remoteMemory: 'relevant' };
   assert.deepEqual(DEFAULT_CONFIG.privacy, defaults);
   assert.deepEqual(normalizeConfig(DEFAULT_CONFIG).privacy, defaults);
   const current = structuredClone(DEFAULT_CONFIG);
@@ -532,7 +539,7 @@ test('the web UI is wired: gate before send, dialog markup, receipt, trusted chi
   assert.match(appJs, /dialog\.returnValue = 'cancel';[\s\S]*?dialog\.showModal\(\);[\s\S]*?\$\('#outgoing-send'\)\.focus\(\)/, 'cancel by default, focus moves into the dialog');
   assert.match(appJs, /inputEl\.focus\(\);\s*resolve\(send\);/, 'focus returns to the composer');
   assert.match(appJs, /privacy: \{ outgoingPreviewTrusted: \[\.\.\.current, providerId\] \}/, '"don\'t ask again" is a config write');
-  assert.match(appJs, /privacy: \{ outgoingPreview: \$\('#cfg-outgoing-preview'\)\.value, outgoingPreviewTrusted: state\.outgoingTrustedDraft \|\| \[\], mask: maskSettingsFromForm\(\) \}/, 'settings save all three keys');
+  assert.match(appJs, /privacy: \{ outgoingPreview: \$\('#cfg-outgoing-preview'\)\.value, outgoingPreviewTrusted: state\.outgoingTrustedDraft \|\| \[\], mask: maskSettingsFromForm\(\), remoteMemory: \$\('#cfg-remote-memory'\)\.value \}/, 'settings save every privacy key');
   assert.match(appJs, /class="trusted-revoke"/, 'trusted providers are removable chips');
 
   assert.match(html, /<dialog id="outgoing-dialog"[^>]*aria-labelledby="outgoing-title"/);
@@ -554,7 +561,7 @@ test('the web UI is wired: gate before send, dialog markup, receipt, trusted chi
   assert.match(demo, /path === '\/api\/chat\/preview' && method === 'POST'/);
   assert.match(demo, /provider: \{ id: 'ollama', label: 'Ollama', local: true, host: 'localhost:11434' \}/);
   assert.match(demo, /outgoing: null/);
-  assert.match(demo, /privacy: \{ outgoingPreview: 'ask', outgoingPreviewTrusted: \[\], mask: \{ enabled: false, terms: \[\], patterns: \[\] \} \}/);
+  assert.match(demo, /privacy: \{ outgoingPreview: 'ask', outgoingPreviewTrusted: \[\], mask: \{ enabled: false, terms: \[\], patterns: \[\] \}, remoteMemory: 'relevant' \}/);
   assert.match(demo, /masked: \[\],\s+maskMap: \[\],/, 'the demo manifest carries the masking lists, empty');
   assert.match(demo, /id: 'anthropic'[^\n]*local: false/);
 });

@@ -137,6 +137,12 @@ function maskedCall(config, { local }) {
  * distill durable facts about the user and store them as memory notes.
  * Fire-and-forget — failures are silent, chat latency is never affected.
  */
+// What the memory-writer reads in place of an answer that was built from
+// retrieved files (ADR-31). Text in a file can be written by anyone — a
+// forwarded email, a downloaded PDF — and an answer that quotes it would carry
+// it into memory as if the person had said it. Their own message is still read.
+const REPLY_WITHHELD = '[reply withheld: it drew on the user\'s files, and a file is not something the user said]';
+
 export async function autoExtractMemories({
   store,
   config,
@@ -144,6 +150,7 @@ export async function autoExtractMemories({
   model,
   userMessage,
   assistantReply,
+  replyDrewOnFiles = false,
   conversationId = null,
 }) {
   const target = extractionTarget(config, { providerId, model });
@@ -158,7 +165,7 @@ export async function autoExtractMemories({
   const known = knownBlock(store, { items: 30, maxChars: 3000, head: mask.head });
   const prompt =
     `Already known:\n${known.text}\n\nExchange:\nUser: ${mask.head(userMessage, 2000)}\n` +
-    `Assistant: ${mask.head(assistantReply, 1500)}\n\nNew durable facts:`;
+    `Assistant: ${replyDrewOnFiles ? REPLY_WITHHELD : mask.head(assistantReply, 1500)}\n\nNew durable facts:`;
 
   await extractAndReconcile({
     store,

@@ -437,7 +437,7 @@ test('privacy.mask config: off by default, tidied on the way in, and bad input r
   // A partial update keeps the rest, and the other privacy keys are untouched.
   const listed = mergeConfigUpdate(current, { privacy: { mask: { terms: ['Aurora'] } } });
   const switched = mergeConfigUpdate(listed, { privacy: { mask: { enabled: true } } });
-  assert.deepEqual(switched.privacy, { outgoingPreview: 'ask', outgoingPreviewTrusted: [], mask: { enabled: true, terms: ['Aurora'], patterns: [] } });
+  assert.deepEqual(switched.privacy, { outgoingPreview: 'ask', outgoingPreviewTrusted: [], mask: { enabled: true, terms: ['Aurora'], patterns: [] }, remoteMemory: 'relevant' });
 
   const secret = 'Q';
   assert.throws(
@@ -467,7 +467,7 @@ test('privacy.mask config: off by default, tidied on the way in, and bad input r
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-mask-config-'));
   try {
     fs.writeFileSync(path.join(home, 'sovereign.config.json'), JSON.stringify({ privacy: { outgoingPreview: 'off' } }));
-    assert.deepEqual(loadConfig(home).privacy, { outgoingPreview: 'off', outgoingPreviewTrusted: [], mask: off });
+    assert.deepEqual(loadConfig(home).privacy, { outgoingPreview: 'off', outgoingPreviewTrusted: [], mask: off, remoteMemory: 'relevant' });
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
@@ -981,7 +981,7 @@ test('the web UI is wired: the settings block and its two sentences, the dialog 
   }
   assert.match(html, /<details id="outgoing-masked"[^>]*hidden>/, 'hidden until there is something to say');
   assert.ok(html.indexOf('id="outgoing-parts"') < html.indexOf('id="outgoing-masked"') && html.indexOf('id="outgoing-masked"') < html.indexOf('id="outgoing-send"'));
-  assert.match(appJs, /renderOutgoingParts\(manifest\.parts \|\| \{\}\);\s*renderOutgoingMasked\(manifest\);/);
+  assert.match(appJs, /renderOutgoingParts\(manifest\.parts \|\| \{\}, manifest\.memoryPolicy\);\s*renderOutgoingMasked\(manifest\);/);
   assert.match(appJs, /\$\{countLabel\(masked\.length, 'item'\)\} masked · the values stay on this machine/);
   assert.match(appJs, /: '0 items masked'/, 'with masking on and nothing matched, that is said');
   assert.match(appJs, /placeholder\.textContent = item\.placeholder/);

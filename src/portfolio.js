@@ -40,6 +40,7 @@ export function buildPortfolio(store, config, version) {
       { label: 'Recorded by the owner', match: (m) => m.origin === 'manual' },
       { label: 'Auto-extracted from live chats', match: (m) => m.origin === 'extracted' },
       { label: 'Distilled from imported history', match: (m) => m.origin === 'distilled' },
+      { label: 'Added by a connected tool (MCP)', match: (m) => m.origin === 'tool' },
       { label: 'Recorded before provenance tracking (origin unknown)', match: (m) => !m.origin },
     ];
     for (const group of groups) {

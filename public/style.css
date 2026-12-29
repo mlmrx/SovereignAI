@@ -1480,6 +1480,7 @@ textarea { resize: vertical; line-height: 1.5; }
 .mind-cell.manual { background: var(--accent); border-color: var(--accent); }
 .mind-cell.extracted { background: var(--accent-soft); }
 .mind-cell.distilled { background: rgba(217,119,87,.32); }
+.mind-cell.tool { background: transparent; border-color: var(--accent); }
 .mind-cell.untracked { background: transparent; border-style: dashed; }
 .mind-cell-more { color: var(--muted); font-size: 10px; font-weight: 650; padding-left: 3px; }
 .mind-cell.ignite { animation: mind-ignite 500ms ease; }

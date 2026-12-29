@@ -419,7 +419,7 @@ test('supersede refuses anything ambiguous; restore brings a memory back', (t) =
   assert.deepEqual(store.listActiveMemories().map((m) => m.id), [b.id]);
   assert.equal(store.listMemories().length, 2, 'listMemories keeps returning everything');
   assert.equal(store.getCounts().memories, 1, 'the count is of what it knows now');
-  assert.deepEqual(store.memoryOriginCounts(), { manual: 0, extracted: 1, distilled: 0, untracked: 0, total: 1, superseded: 1 });
+  assert.deepEqual(store.memoryOriginCounts(), { manual: 0, extracted: 1, distilled: 0, tool: 0, untracked: 0, total: 1, superseded: 1 });
 
   const restored = store.restoreMemory(a.id);
   assert.equal(restored.valid_to, null);

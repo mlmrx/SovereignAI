@@ -157,6 +157,7 @@
             <div class="mind-tile"><strong id="mind-count-distilled">0</strong><span>distilled from imports</span></div>
           </div>
           <p id="mind-untracked-note" class="mind-note" hidden></p>
+          <p id="mind-tool-note" class="mind-note" hidden></p>
           <p id="mind-superseded-note" class="mind-note" hidden></p>
           <div class="mind-ignition" id="mind-ignition" aria-hidden="true"></div>
         </section>
@@ -811,6 +812,12 @@
                 <option value="ask">Ask — show exactly what would leave, every time</option>
                 <option value="off">Off — send without showing</option>
               </select></label>
+              <label>Memory notes a remote provider is sent<select id="cfg-remote-memory">
+                <option value="relevant">Only notes that share a word with your message</option>
+                <option value="all">Every current note that fits</option>
+                <option value="none">None</option>
+              </select></label>
+              <p class="field-note">A model on this machine always reads every current note. A remote one is sent the notes that share a word with what you asked, common words aside; the rest stay here, and the declaration says how many. That is word matching, not understanding: a preference such as "keep replies short" shares no word with most questions, so choose "every current note" if you want a remote model to have it.</p>
               <p class="field-note">The customs declaration: the system prompt, memories, knowledge excerpts, and prior messages that would leave, with sizes, before anything does. Local endpoints never ask — nothing leaves. Every answer from a remote provider carries a receipt of how much left and to which host.</p>
               <div class="trusted-providers">
                 <strong>Not asking again for</strong>

@@ -1241,6 +1241,8 @@ async function sendMessage(overrideText) {
     if (metadata?.outgoing) metaBits.push(`left the machine · ${formatBytes(metadata.outgoing.bytes)} → ${metadata.outgoing.host || 'remote host'}`);
     // Masking (ADR-29): how many of the person's values left as placeholders. Said only when it happened.
     if (metadata?.outgoing?.masked > 0) metaBits.push(`${countLabel(metadata.outgoing.masked, 'item')} masked`);
+    // Which notes stayed (ADR-31). Said only when some did.
+    if (metadata?.outgoing?.memoriesHeld > 0) metaBits.push(`${countLabel(metadata.outgoing.memoriesHeld, 'note')} stayed here`);
     if (streamError) metaBits.push('stream interrupted');
     pending.finish({ nextMeta: metaBits.join(' · '), nextSources: metadata?.sources || [], wasError: Boolean(streamError) });
     if (contextCut) $('.message-content', pending.row).appendChild(renderContextCut(contextCut));
@@ -1308,7 +1310,7 @@ function showOutgoingDialog(manifest) {
   if (!dialog?.showModal) return Promise.resolve(window.confirm(`What leaves your machine\n\n${summary}\n\nSend it?`));
   if (dialog.open) return Promise.resolve(false);
   $('#outgoing-summary').textContent = summary;
-  renderOutgoingParts(manifest.parts || {});
+  renderOutgoingParts(manifest.parts || {}, manifest.memoryPolicy);
   renderOutgoingMasked(manifest);
   const extraction = manifest.extraction;
   const extractionLine = $('#outgoing-extraction');
@@ -1334,7 +1336,7 @@ function showOutgoingDialog(manifest) {
 
 /* Every part is rendered as text (textContent, never markup): this is the
    user's own prompt, notes, and documents, shown exactly as they would go. */
-function renderOutgoingParts(parts) {
+function renderOutgoingParts(parts, memoryPolicy) {
   const host = $('#outgoing-parts');
   host.innerHTML = '';
   const system = String(parts.system || '');
@@ -1345,7 +1347,7 @@ function renderOutgoingParts(parts) {
   const documents = new Set(sources.map((source) => source.documentId)).size;
   const rows = [
     ['System prompt', `${countLabel(system.length, 'char')} · includes the notes and excerpts below`, system],
-    ['Memories', countLabel(memories.length, 'note'), memories.map((memory) => `- ${memory.date ? `[${memory.date}] ` : ''}${memory.content}`).join('\n\n')],
+    ['Memories', memoriesLeavingLabel(memories.length, memoryPolicy), memories.map((memory) => `- ${memory.date ? `[${memory.date}] ` : ''}${memory.content}`).join('\n\n')],
     ['Knowledge excerpts', `${countLabel(sources.length, 'excerpt')} from ${countLabel(documents, 'document')}`, sources.map((source, index) => `[${index + 1}] ${source.title || 'Document'}\n${source.excerpt || ''}`).join('\n\n')],
     ['Prior messages', countLabel(history.length, 'message'), history.map((turn) => `${turn.role}: ${turn.content}`).join('\n\n')],
     ['Your message', countLabel(message.length, 'char'), message],
@@ -1366,6 +1368,15 @@ function renderOutgoingParts(parts) {
     part.append(summary, body);
     host.appendChild(part);
   }
+}
+
+/* How many notes leave and how many stay, with the setting that decided it. */
+function memoriesLeavingLabel(leaving, policy) {
+  const held = Number(policy?.held) || 0;
+  const label = countLabel(leaving, 'note');
+  if (!held) return label;
+  const why = { relevant: 'no word in common with this message', none: 'notes are not sent to remote providers', all: 'over the size limit' }[policy.mode] || '';
+  return `${label} · ${held.toLocaleString()} stay${held === 1 ? 's' : ''} here${why ? ` (${why})` : ''}`;
 }
 
 function countLabel(n, noun) {
@@ -1822,6 +1833,7 @@ function memoryProvenance(memory) {
   if (memory.origin === 'manual') notes.push('added by you');
   else if (memory.origin === 'extracted') notes.push('auto-extracted from a chat');
   else if (memory.origin === 'distilled') notes.push('distilled from imported history');
+  else if (memory.origin === 'tool') notes.push('added by a connected tool (MCP)');
   else notes.push('recorded before provenance tracking');
   if (memory.author_provider) notes.push(`written by ${memory.author_provider}/${memory.author_model || 'default model'}`);
   if (memory.updated_at) notes.push(`edited ${formatDate(memory.updated_at, { relative: true })}`);
@@ -1950,6 +1962,7 @@ async function loadSettings() {
   $('#cfg-min-importance').value = state.config.memory?.minImportance ?? 3;
   $('#cfg-keep-superseded').checked = state.config.memory?.keepSuperseded !== false;
   $('#cfg-outgoing-preview').value = state.config.privacy?.outgoingPreview || 'ask';
+  $('#cfg-remote-memory').value = state.config.privacy?.remoteMemory || 'relevant';
   state.outgoingTrustedDraft = [...(state.config.privacy?.outgoingPreviewTrusted || [])];
   renderOutgoingTrusted();
   const mask = state.config.privacy?.mask || {};
@@ -2909,7 +2922,7 @@ $('#settings-save').addEventListener('click', async () => {
       minImportance: Number($('#cfg-min-importance').value),
       keepSuperseded: $('#cfg-keep-superseded').checked,
     },
-    privacy: { outgoingPreview: $('#cfg-outgoing-preview').value, outgoingPreviewTrusted: state.outgoingTrustedDraft || [], mask: maskSettingsFromForm() },
+    privacy: { outgoingPreview: $('#cfg-outgoing-preview').value, outgoingPreviewTrusted: state.outgoingTrustedDraft || [], mask: maskSettingsFromForm(), remoteMemory: $('#cfg-remote-memory').value },
     // Sent as typed (empty is 0): the server owns the range check and its
     // message, so a bad value fails the save instead of being rounded here.
     limits: { contextTokens: Number($('#cfg-context-tokens').value.trim() || 0) },
@@ -3165,6 +3178,7 @@ const ORIGIN_LABELS = {
   manual: 'added by you',
   extracted: 'learned from a chat',
   distilled: 'distilled from imported history',
+  tool: 'added by a connected tool (MCP)',
   untracked: 'recorded before provenance tracking',
 };
 
@@ -3184,6 +3198,11 @@ async function loadMind() {
   }
   // The figures above count current memories; replaced ones are kept and
   // reported on their own line.
+  const toolNote = $('#mind-tool-note');
+  toolNote.hidden = !mind.memories.tool;
+  if (mind.memories.tool) {
+    toolNote.textContent = `${mind.memories.tool} memor${mind.memories.tool === 1 ? 'y was' : 'ies were'} added by a connected tool through MCP — not typed by you, and marked that way.`;
+  }
   const supersededNote = $('#mind-superseded-note');
   supersededNote.hidden = !mind.memories.superseded;
   if (mind.memories.superseded) {
@@ -3252,6 +3271,7 @@ function ledgerSentence(entry) {
     case 'memory.add':
       if (data.origin === 'extracted') return `A memory was learned from a chat${data.authorProvider ? `, written by ${data.authorProvider}/${data.authorModel || 'default model'}` : ''}`;
       if (data.origin === 'distilled') return `A memory was distilled from imported history${data.authorProvider ? `, written by ${data.authorProvider}/${data.authorModel || 'default model'}` : ''}`;
+      if (data.origin === 'tool') return 'A connected tool (MCP) added a memory';
       return 'Added a memory by hand';
     case 'memory.edit': return 'Edited a memory';
     case 'memory.strike':
@@ -3294,7 +3314,7 @@ function renderMindIgnition(memories) {
   const host = $('#mind-ignition');
   const cells = [];
   const cap = 160;
-  for (const origin of ['manual', 'extracted', 'distilled', 'untracked']) {
+  for (const origin of ['manual', 'extracted', 'distilled', 'tool', 'untracked']) {
     for (let index = 0; index < Math.min(memories[origin], cap - cells.length); index++) {
       cells.push(`<span class="mind-cell ${origin}"></span>`);
     }

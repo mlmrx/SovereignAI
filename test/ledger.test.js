@@ -54,6 +54,8 @@ const remoteConfig = {
   providers: { ollama: { enabled: false }, openai: { enabled: true, baseUrl: `https://${REMOTE_HOST}`, apiKey: REMOTE_KEY } },
   defaults: { provider: 'openai', model: 'mock-model' },
   embeddings: { model: '' },
+  // The record of a send needs a note that was sent: every current note goes.
+  privacy: { remoteMemory: 'all' },
 };
 
 function stubRemoteProvider(reply = REPLY) {

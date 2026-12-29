@@ -277,7 +277,9 @@ export function openDb(dataDir) {
  * exports) means "recorded before provenance tracking" — deliberately not
  * backfilled to 'manual', which would be fabricated provenance.
  */
-export const MEMORY_ORIGINS = new Set(['manual', 'extracted', 'distilled']);
+// 'tool' is a note written through the MCP server: another program asked for
+// it, usually on a model's say-so, so it is not recorded as typed by the owner.
+export const MEMORY_ORIGINS = new Set(['manual', 'extracted', 'distilled', 'tool']);
 
 /** Structured facts extracted from imported life data (Life Import rails). */
 export const LIFE_RECORD_KINDS = new Set(['receipt', 'subscription', 'renewal', 'booking']);
@@ -509,7 +511,7 @@ export class Store {
    * a model.
    */
   memoryOriginCounts() {
-    const counts = { manual: 0, extracted: 0, distilled: 0, untracked: 0, total: 0, superseded: 0 };
+    const counts = { manual: 0, extracted: 0, distilled: 0, tool: 0, untracked: 0, total: 0, superseded: 0 };
     const rows = this.db
       .prepare(
         "SELECT COALESCE(origin, 'untracked') AS origin, COUNT(*) AS n FROM memories WHERE valid_to IS NULL GROUP BY COALESCE(origin, 'untracked')"
