@@ -13,7 +13,8 @@ import {
   ConfigValidationError,
   VERSION,
 } from './config.js';
-import { ImportValidationError, ModelRecipeConflictError, openDb } from './db.js';
+import { ImportValidationError, ModelRecipeConflictError, openDb, unlockVault } from './db.js';
+import { PASSPHRASE_ENV } from './vault.js';
 import { providers, getProvider, providerStatus, detectLocalFreeToken } from './providers/index.js';
 import { seedPersonas, shouldReplaceSeedPersonas } from './personas.js';
 import { chunkText } from './rag/chunker.js';
@@ -68,12 +69,21 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
-export function createApp(rootDir, { env = process.env, hardware } = {}) {
+/**
+ * `vault` is the opened vault of a workspace that is encrypted at rest
+ * (ADR-32), for a caller that already asked for the passphrase (the CLI, at a
+ * terminal). Without it the passphrase is taken from SOVEREIGN_PASSPHRASE; a
+ * workspace that is encrypted and has neither is refused here, before
+ * anything is read. The passphrase itself is never kept: only the opened
+ * vault is, inside the store.
+ */
+export function createApp(rootDir, { env = process.env, hardware, vault } = {}) {
   const config = loadConfig(rootDir, { env });
   // GPU probe for sizing sparse models. Injectable (`hardware.detectGpu`) so
   // tests never shell out; the default is memoized and never throws.
   const probe = hardware?.detectGpu ?? createGpuProbe({ env });
-  const store = openDb(path.join(rootDir, 'data'));
+  const dataDir = path.join(rootDir, 'data');
+  const store = openDb(dataDir, { vault: vault ?? unlockVault(dataDir, env[PASSPHRASE_ENV]) });
   store.ledgerEnabled = config.ledger.enabled;
   seedPersonas(store);
   const startedAt = Date.now();
@@ -92,6 +102,10 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
     counts: store.getCounts(),
     defaults: config.defaults,
     setupComplete: Boolean(config.setupComplete),
+    // Whether the database is encrypted at rest (ADR-32). This one fact is
+    // all the API says about the vault, and no route can change it or take a
+    // passphrase: that is done at the command line, by "sovereign vault".
+    encryptedAtRest: store.encryptedAtRest,
   }));
 
   route('GET', '/api/providers', async () => providerStatus(config));
@@ -1586,8 +1600,8 @@ function serveStatic(pathname, res) {
   res.end(body ?? '');
 }
 
-export function startServer(rootDir, { host, port, env = process.env } = {}) {
-  const app = createApp(rootDir, { env });
+export function startServer(rootDir, { host, port, env = process.env, vault } = {}) {
+  const app = createApp(rootDir, { env, vault });
   const listenHost = host ?? app.config.host;
   const listenPort = port ?? app.config.port;
   return new Promise((resolve, reject) => {

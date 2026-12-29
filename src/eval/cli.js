@@ -19,6 +19,10 @@ const DEFAULT_STARTER_FILE = 'sovereign-eval.json';
  * Resolves when the run completed, whatever the pass rate. Throws
  * EvalUsageError for a mistake in the invocation, the suite or the setup, and
  * a plain Error when the engine failed.
+ *
+ * `io.unlock`, when given, is awaited just before the workspace is opened and
+ * returns the opened vault of a workspace that is encrypted at rest (or null):
+ * that is where the CLI asks for the passphrase, after the suite has parsed.
  */
 export async function runEvalCli(rootDir, argv, io = {}) {
   const out = io.out ?? ((text) => process.stdout.write(`${text}\n`));
@@ -38,7 +42,8 @@ export async function runEvalCli(rootDir, argv, io = {}) {
   }
 
   const { createApp } = await import('../server.js');
-  const { store, config } = createApp(rootDir, io.env ? { env: io.env } : {});
+  const vault = io.unlock ? await io.unlock() : undefined;
+  const { store, config } = createApp(rootDir, { ...(io.env ? { env: io.env } : {}), ...(vault ? { vault } : {}) });
   try {
     const plan = planEval({ store, config, suite, models: flags.models, personaName: flags.persona, runs: flags.runs });
 

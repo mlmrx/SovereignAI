@@ -126,7 +126,8 @@ There are four distinct things to own and back up:
 1. **Workspace state** — `data/sovereign.db` contains personas, conversations,
    messages, memory, documents, retrieved chunks, embeddings, and model
    recipes, and fine-tuning control-plane history. Prefer `sovereign export` for a consistent, inspectable transfer
-   while the app is running.
+   while the app is running. It is readable text unless you turn on
+   [encryption at rest](#encryption-at-rest).
 2. **Runtime configuration** — `sovereign.config.json` contains endpoint URLs
    and may contain credentials. It is outside the portable data export by
    design. Back it up only through your normal secret-management process.
@@ -150,6 +151,187 @@ Treat exports as sensitive. They intentionally exclude secrets, but they can
 contain complete conversation history, long-term memory, source documents,
 embeddings, system prompts, seed messages, reviewed training examples,
 consent records, JSONL snapshots, and model-building metadata.
+
+## Encryption at rest
+
+By default the database holds what you wrote as readable text, and the
+protection for it is your operating system's disk encryption. The vault
+(ADR-32) adds encryption inside the database itself, under a passphrase only
+you hold. It is off until you turn it on, and it is turned on, changed and
+turned off only at the command line: no web route can do any of it or accept
+a passphrase.
+
+```bash
+sovereign vault status        # on or off; cipher, key derivation, since when, sealed / not sealed
+sovereign vault on            # stop the server first; asks for a new passphrase twice
+sovereign vault seal          # seal anything stored unsealed while the vault is on; safe to repeat
+sovereign vault passphrase    # change the passphrase; the data is not rewritten
+sovereign vault off           # stop the server first; decrypts in place and removes the vault
+```
+
+`sovereign doctor` reports one line, `Encryption at rest`, and when
+`SOVEREIGN_PASSPHRASE` is set it checks that it opens the workspace. The
+Settings view shows the same on/off fact, read-only, and `GET /api/status`
+carries it as `encryptedAtRest`.
+
+### What is sealed
+
+Each protected value is sealed on its own with AES-256-GCM under one random
+256-bit key for the workspace, with a new 12-byte IV for every value. The
+table, column and row id are bound into each sealed value, so one moved to
+another cell does not open. The key is stored only wrapped, by a key derived
+from your passphrase with scrypt (N=131072, r=8, p=1: the parameters the
+encrypted export uses), in the single-row `vault` table. Whether a workspace
+is encrypted is decided by that row, not by a config key, so a copied
+database cannot be switched off by editing a file.
+
+Sealed: persona names, descriptions and system prompts; conversation titles;
+message text; memory text; life-record merchant, amount, currency, subject,
+sender and excerpt; document names; chunk text and chunk embeddings (an
+embedding can be turned back into much of its text); model recipe title,
+base, system text, parameters, template, license and seed messages; training
+project title, goal, consent and source list; training example text,
+provenance and risk flags; dataset manifest, JSONL snapshots and consent;
+training run stage, hyperparameters, consent, metrics, artifact, error and
+evaluation notes. The full list, and the reason each other column stays
+readable, is `src/vault-columns.js`.
+
+Not sealed, and visible to anyone who holds a copy of the database: ids and
+the links between rows, timestamps, roles and kinds, counts, sizes and flags,
+provider and model names, the Ollama name of a model recipe, memory
+provenance and importance, the address of a trainer, hashes of training
+content, and the external id of anything imported. For imported email that
+external id is the Message-ID header, which usually ends in the sending
+domain, so a copy shows which domains sent mail recognised as a receipt or a
+renewal, and when. The activity ledger is not sealed either: it holds no
+content by design (hosts, model names, byte counts, ids), and its hash chain
+is computed over the stored bytes, which must survive export and import.
+
+### Supplying the passphrase
+
+With the vault on, `sovereign start` and every command that opens the
+workspace (`export`, `import`, `portfolio`, `import-chat`,
+`import-email`, `distill`, `eval`, `audit`, `search`, `mcp`, and the
+`vault` commands that change anything) needs the passphrase before it reads
+or writes anything. `verify`, `init`, `doctor` and `vault status` do not.
+
+- **At a terminal** you are asked, with hidden input, up to three times.
+- **Without a terminal** (a service, a container, a script) set
+  `SOVEREIGN_PASSPHRASE`. If it is missing the command stops with one line
+  saying so and exit code 1; if it is wrong, likewise, with no retry.
+- **Docker**: pass it at run time, not in the image and not in a compose file
+  you commit: `docker run -e SOVEREIGN_PASSPHRASE ...` (which forwards the
+  variable from your shell), or a compose `environment:` entry fed from an
+  `.env` file with owner-only permissions. A Docker secret mounted as a file
+  is not read directly; export it in the entrypoint
+  (`SOVEREIGN_PASSPHRASE="$(cat /run/secrets/sovereign_passphrase)"`).
+- **systemd**: `EnvironmentFile=/etc/sovereign/passphrase.env` with mode
+  0600, owned by the service user, containing `SOVEREIGN_PASSPHRASE=...`.
+- **An MCP client** (Claude Desktop, Claude Code, Cursor and others): the MCP
+  server speaks its protocol on stdin and stdout, so it can never ask. Put
+  the passphrase in the `env` block of the server's entry in the client's
+  configuration:
+
+  ```json
+  { "mcpServers": { "sovereign": {
+      "command": "node", "args": ["bin/sovereign.js", "mcp"],
+      "env": { "SOVEREIGN_HOME": "/path/to/home", "SOVEREIGN_PASSPHRASE": "..." }
+  } } }
+  ```
+
+  That file then holds the passphrase in readable text: protect it as you
+  would the passphrase itself.
+- **Turning it on or changing it without a terminal**: `vault on` takes the
+  new passphrase from `SOVEREIGN_PASSPHRASE`; `vault passphrase` takes the
+  current one from `SOVEREIGN_PASSPHRASE` and the new one from
+  `SOVEREIGN_NEW_PASSPHRASE`.
+
+The passphrase must be at least 12 characters. It is never written to the
+database, the config file, a log, an error message or the activity ledger,
+and the CLI removes `SOVEREIGN_PASSPHRASE` from its own environment once
+read so the programs it starts do not inherit it. An environment variable is
+still readable, while the process runs, by anything running as the same user
+and by the administrator.
+
+### Turning it on, and what each command guarantees
+
+`vault on` and `vault off` refuse to run while a SovereignAI server answers
+on the configured host and port: stop it first. A process the check cannot
+see (a server started with another `--port`, an MCP bridge left running by a
+client) refuses to read or write as soon as it notices the vault changed
+under it, and must be restarted. A build from before the vault has no such
+check: do not run an older version against a workspace with the vault on. It
+would show sealed values as text and write new rows unsealed.
+
+Each change is one database transaction: either every value was rewritten and
+the vault row written or removed, or nothing was. A crash, a full disk or a
+value that will not open leaves the database as it was. Afterwards the
+write-ahead log is truncated and the file rebuilt (`VACUUM`), so the old
+form of each value is not left inside the database file. If that last step
+could not run because another program had the database open, the command
+says so; stop that program and run `sovereign vault seal`, which also seals
+any row an older build or an interrupted run left unsealed
+(`vault status` shows the count as "Not sealed").
+
+`vault on`, `vault off` and `vault passphrase` are each recorded in the
+activity ledger as a settings change (`vault.on`, `vault.off`,
+`vault.passphrase`), with nothing secret in the entry.
+
+### Backups with the vault on
+
+- A copy of `data/` taken with the vault on is sealed, and needs the
+  passphrase it had when it was copied. Take it with the server stopped, or
+  copy `sovereign.db`, `sovereign.db-wal` and `sovereign.db-shm` together.
+- `sovereign export` is unchanged: it writes plaintext, whether or not the
+  vault is on, and the archive format is the same. Use
+  `sovereign export --encrypt` for an archive that leaves hardware you
+  control. An archive imports into a workspace with the vault on or off;
+  with it on, every row is sealed as it is written.
+- Keep at least one `--encrypt` export whose passphrase you have stored
+  somewhere else. It is the only way back if the vault passphrase is lost.
+- After `vault passphrase`, a backup made before the change still opens with
+  the old passphrase, and the key inside it is the key still in use. If the
+  old passphrase may be known to someone who could hold such a copy, run
+  `vault off` and then `vault on`: that makes a new key.
+
+### Limits
+
+- **There is no recovery.** If the passphrase is lost, everything sealed is
+  lost with it. Nothing else can open it, this program included.
+- It protects a copy of the data folder read by someone without the
+  passphrase: a backup, a synced folder, a stolen or discarded disk, another
+  account on the same computer, a repair shop. It does not protect against
+  anything running as you while the workspace is open (malware, another
+  program reading the process's memory), and JavaScript cannot reliably wipe
+  a key from memory.
+- The shape of your data stays visible: how many conversations, messages,
+  memories and documents there are, when each was written, about how long
+  each is (a sealed value is as long as its text plus a constant), which
+  roles and models were involved, and everything listed under "Not sealed"
+  above.
+- Not covered: `sovereign.config.json` (API keys, the access token, and the
+  list of terms to mask, all in readable text), the activity ledger, the
+  ledger signing key (`ledger-signing.key`), and exports unless made with
+  `--encrypt`.
+- Whatever was written before the vault was turned on is still readable
+  wherever it already went: earlier backups, exports and synced copies, the
+  filesystem's free space, an SSD's spare blocks. Turning the vault on clears
+  the database file and its write-ahead log, nothing beyond them.
+- A sealed value cannot be altered or moved without failing to open, but
+  someone who can write the file can still delete rows, put back an older
+  sealed value of the same cell, or delete the vault row. What is already
+  sealed stays unreadable to them; this is confidentiality for a copy, not
+  tamper-proofing of a live database.
+- A weak passphrase can be guessed by anyone who holds a copy. scrypt makes
+  each guess cost about 128 MiB of memory and a noticeable fraction of a
+  second; it slows guessing, it does not stop it. Those parameters are the
+  minimum OWASP's password-storage guidance gives for scrypt (N=2^17, r=8,
+  p=1), a floor and not a margin, so the passphrase carries the weight: use
+  a long one.
+- Opening the workspace costs that derivation once per command and once per
+  server start, and each sealed value is about a third larger than its text.
+- Operating-system disk encryption is still worth having: it covers what the
+  vault leaves readable.
 
 ## Fine-Tuning Studio and trainer ownership
 

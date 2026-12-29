@@ -119,10 +119,13 @@ export function verifyExportManifest(parsed) {
 // a cloud backup. It deliberately does NOT encrypt the live database, and it
 // does not change what a BYOC host operator can read while an instance runs.
 
-const SCRYPT = { N: 1 << 17, r: 8, p: 1 }; // 128 MiB derivation — raises offline brute-force cost on a stolen archive
-const SCRYPT_MAXMEM = 256 * 1024 * 1024;
-const SCRYPT_BOUNDS = { maxN: 1 << 20, maxR: 32, maxP: 16 }; // refuse absurd params from untrusted files
-const MIN_PASSPHRASE = 12;
+// Exported because the vault (src/vault.js, ADR-32) derives its key the same
+// way: one set of parameters and one passphrase rule for both, so a change
+// here is a decision about both.
+export const SCRYPT = { N: 1 << 17, r: 8, p: 1 }; // 128 MiB derivation — raises offline brute-force cost on a stolen archive
+export const SCRYPT_MAXMEM = 256 * 1024 * 1024;
+export const SCRYPT_BOUNDS = { maxN: 1 << 20, maxR: 32, maxP: 16 }; // refuse absurd params from untrusted files
+export const MIN_PASSPHRASE = 12;
 
 export function encryptExport(plaintextJson, passphrase) {
   if (typeof passphrase !== 'string' || passphrase.length < MIN_PASSPHRASE) {

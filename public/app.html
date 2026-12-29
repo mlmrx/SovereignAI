@@ -839,6 +839,13 @@
               </fieldset>
               <p class="field-note" id="mask-limit">This is substitution of the listed terms and matched patterns only, not anonymisation: anything you have not listed still leaves as written, and the surrounding text can still identify a person.</p>
             </div>
+            <div class="settings-card data-card" id="vault-card">
+              <span class="data-icon"><svg class="icon"><use href="#i-shield"/></svg></span>
+              <div><strong>Encryption at rest</strong>
+                <p id="vault-off-note">Off. What you wrote is stored as readable text, so a copy of the data folder (a backup, a synced folder, a discarded disk) can be read by whoever holds it. To seal it under a passphrase only you hold, stop the server and run <code>sovereign vault on</code>. It cannot be turned on from a browser.</p>
+                <p id="vault-on-note" hidden>On. Conversations, memory, documents and the rest of what you wrote are sealed inside the database under your passphrase. API keys, the activity ledger, and the counts, dates and sizes of your data are not, and there is no recovery if the passphrase is lost. Change it with <code>sovereign vault passphrase</code>; turn it off with <code>sovereign vault off</code>.</p>
+              </div>
+            </div>
             <div class="settings-card data-card">
               <span class="data-icon"><svg class="icon"><use href="#i-download"/></svg></span>
               <div><strong>Portable workspace backup</strong><p>Export personas, conversations, memories, and document chunks to one readable JSON file. API keys are never included.</p></div>

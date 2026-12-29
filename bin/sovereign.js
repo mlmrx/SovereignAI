@@ -18,6 +18,7 @@ import {
 // SOVEREIGN_HOME to their stable install/state directory, and an explicit value
 // always wins.
 const rootDir = path.resolve(process.env.SOVEREIGN_HOME || process.cwd());
+const dataDir = path.join(rootDir, 'data');
 const [, , command = 'start', ...args] = process.argv;
 
 class CliError extends Error {}
@@ -79,6 +80,21 @@ Commands:
                    matching conversation (title, date) and the passages that
                    match (role, date, excerpt); --json prints the same result
                    as JSON. Words are matched, not meanings.
+  vault status     Say whether the database is encrypted at rest and, when it
+                   is, with what, since when, and how many protected values
+                   are sealed
+  vault on         Encrypt at rest: seal conversations, memory, documents and
+                   the rest of what you wrote, inside the database, under a
+                   passphrase only you hold. Stop the server first. If the
+                   passphrase is lost there is no recovery. API keys, the
+                   activity ledger and the shape of your data (counts, dates,
+                   sizes) are not covered; see docs/OPERATIONS.md.
+  vault seal       Seal whatever is stored unsealed while the vault is on (an
+                   interrupted "vault on", rows written by an older version).
+                   Safe to run again.
+  vault off        Decrypt everything in place and remove the vault
+  vault passphrase Change the passphrase; the data is not rewritten, and the
+                   old passphrase still opens copies made before the change
   byoc <action>    Deploy and manage instances on a Docker host you own,
                    over SSH ("sovereign byoc help" for details)
   help             Show this help
@@ -95,6 +111,13 @@ Environment:
   SOVEREIGN_EXPORT_PASSPHRASE
                    Passphrase for --encrypt / encrypted import in
                    non-interactive runs (scripts, CI); prompted for otherwise.
+  SOVEREIGN_PASSPHRASE
+                   Passphrase of a workspace that is encrypted at rest, for
+                   runs with no terminal to ask at (a service, Docker, an MCP
+                   client); prompted for otherwise. Also the passphrase to
+                   set in a non-interactive "vault on".
+  SOVEREIGN_NEW_PASSPHRASE
+                   The new passphrase in a non-interactive "vault passphrase".
 `;
 
 try {
@@ -124,8 +147,15 @@ try {
         break;
       }
       assertNoArgs('mcp', args);
+      // stdin and stdout are the protocol here, so there is nowhere to ask.
+      const vault = await unlockWorkspace({
+        canPrompt: false,
+        lockedMessage:
+          'This workspace is encrypted at rest, and the MCP server speaks its protocol on stdin and stdout, so it cannot ask for the passphrase. ' +
+          'Set SOVEREIGN_PASSPHRASE in the "env" block of this server\'s entry in your MCP client\'s configuration.',
+      });
       const { runMcpServer } = await import('../src/mcp.js');
-      await runMcpServer(rootDir);
+      await runMcpServer(rootDir, { vault });
       break;
     }
     case 'export': {
@@ -170,6 +200,11 @@ try {
     case 'search': {
       if (wantsHelp(args)) console.log(HELP);
       else await searchCommand(args);
+      break;
+    }
+    case 'vault': {
+      if (wantsHelp(args)) console.log(HELP);
+      else await vaultCommand(args);
       break;
     }
     case 'byoc': {
@@ -221,10 +256,14 @@ async function start(flags) {
     flags.host = '0.0.0.0';
   }
 
+  // Asked for before the server module loads and before anything listens: a
+  // workspace that is encrypted at rest does not start without its passphrase.
+  const vault = await unlockWorkspace();
   const { startServer } = await import('../src/server.js');
   const { host, port, config } = await startServer(rootDir, {
     host: flags.host,
     port: flags.port,
+    vault,
   });
   const localHost = host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host;
   const localUrlHost = urlHost(localHost);
@@ -235,7 +274,7 @@ async function start(flags) {
     Web UI    http://${localUrlHost}:${port}/${browserToken}
     API       http://${localUrlHost}:${port}/api/status
     Home      ${rootDir}
-    Data      ${path.join(rootDir, 'data')}`);
+    Data      ${dataDir}${vault ? ' (encrypted at rest)' : ''}`);
   if (flags.lan) {
     const addresses = Object.values(os.networkInterfaces())
       .flat()
@@ -268,7 +307,7 @@ function init() {
 async function exportData(file, { encrypt = false } = {}) {
   const { createApp } = await import('../src/server.js');
   const { buildExport, encryptExport, recordExport } = await import('../src/portability.js');
-  const { store } = createApp(rootDir);
+  const { store } = createApp(rootDir, { vault: await unlockWorkspace() });
   try {
     const out = buildExport(store, VERSION);
     let payload = JSON.stringify(out, null, 2);
@@ -326,7 +365,7 @@ async function importData(file) {
       ? 'Checksums verified.'
       : 'No manifest (export predates v0.5); importing without verification.'
   );
-  const { store } = createApp(rootDir);
+  const { store } = createApp(rootDir, { vault: await unlockWorkspace() });
   try {
     const counts = store.importAll(parsed.data, {
       replacePersonas: shouldReplaceSeedPersonas(store, parsed.data),
@@ -388,7 +427,9 @@ async function auditCommand(argv) {
         : auditCheckpoint.bind(null, singlePathArg('audit checkpoint', rest, { required: false }));
   const { openDb } = await import('../src/db.js');
   const config = loadConfig(rootDir);
-  const store = openDb(path.join(rootDir, 'data'));
+  // The ledger itself is not sealed (it holds no content), but a workspace
+  // that is encrypted at rest is one database, opened one way.
+  const store = openDb(dataDir, { vault: await unlockWorkspace() });
   store.ledgerEnabled = config.ledger.enabled;
   try {
     run({ store, config, ledger });
@@ -499,7 +540,7 @@ async function portfolioCommand(file) {
   const { createApp } = await import('../src/server.js');
   const { buildPortfolio } = await import('../src/portfolio.js');
   const { loadConfig } = await import('../src/config.js');
-  const { store } = createApp(rootDir);
+  const { store } = createApp(rootDir, { vault: await unlockWorkspace() });
   try {
     const { markdown, counts } = buildPortfolio(store, loadConfig(rootDir), VERSION);
     const target = file ?? `sovereign-portfolio-${new Date().toISOString().slice(0, 10)}.md`;
@@ -529,7 +570,7 @@ async function distillCommand(argv) {
     } else throw new CliError(`Unknown distill option: ${arg}`);
   }
   const { createApp } = await import('../src/server.js');
-  const { store, config } = createApp(rootDir);
+  const { store, config } = createApp(rootDir, { vault: await unlockWorkspace() });
   try {
     await runDistillation(store, config, flags);
   } finally {
@@ -587,7 +628,7 @@ async function runDistillation(store, config, { limit, redo = false } = {}) {
 async function evalCommand(argv) {
   const { runEvalCli, EvalUsageError } = await import('../src/eval/cli.js');
   try {
-    await runEvalCli(rootDir, argv);
+    await runEvalCli(rootDir, argv, { unlock: unlockWorkspace });
   } catch (err) {
     if (err instanceof EvalUsageError) throw new CliError(err.message);
     throw err;
@@ -619,7 +660,7 @@ async function searchCommand(argv) {
   // for the build (the running server keeps its index; this command cannot
   // borrow it).
   const { openDb } = await import('../src/db.js');
-  const store = openDb(path.join(rootDir, 'data'));
+  const store = openDb(dataDir, { vault: await unlockWorkspace() });
   try {
     const result = searchConversations({ store, query, limit: flags.limit });
     if (flags.json) console.log(JSON.stringify(result, null, 2));
@@ -670,7 +711,7 @@ async function importEmailCommand(argv) {
 
   const { createApp } = await import('../src/server.js');
   const { importEmailExport } = await import('../src/life/email-scan.js');
-  const { store } = createApp(rootDir);
+  const { store } = createApp(rootDir, { vault: await unlockWorkspace() });
   try {
     console.log(`Scanning ${file} for life records — pattern matching only, on this machine; email bodies are not stored.`);
     if (flags.dryRun) console.log('Dry run: nothing will be written.');
@@ -688,6 +729,231 @@ async function importEmailCommand(argv) {
   } finally {
     store.close();
   }
+}
+
+/**
+ * The opened vault of this home's workspace, or null when it is not encrypted
+ * at rest (ADR-32). Every command that opens the workspace calls this first,
+ * so a wrong or missing passphrase stops it before anything is read or
+ * written: one line, exit code 1.
+ *
+ * The passphrase comes from SOVEREIGN_PASSPHRASE when it is set, else from a
+ * hidden prompt when there is a terminal (three attempts), else the command
+ * is refused with how to supply it. The variable is removed from this
+ * process's environment once read, so the programs it starts do not inherit
+ * it. LIMIT: an environment variable is still visible, while the process
+ * runs, to anything running as the same user and to the administrator.
+ */
+async function unlockWorkspace(options = {}) {
+  const { readVaultRow } = await import('../src/db.js');
+  const row = readVaultRow(dataDir);
+  return row ? (await unlockRow(row, options)).vault : null;
+}
+
+async function unlockRow(row, { canPrompt = true, lockedMessage } = {}) {
+  const { openVault, PASSPHRASE_ENV, VaultLockedError, VaultPassphraseError } = await import('../src/vault.js');
+  const fromEnv = process.env[PASSPHRASE_ENV];
+  if (fromEnv) {
+    delete process.env[PASSPHRASE_ENV];
+    return { vault: openVault(row, fromEnv), passphrase: fromEnv };
+  }
+  if (!canPrompt || !process.stdin.isTTY) {
+    throw new VaultLockedError(
+      lockedMessage ??
+        `This workspace is encrypted at rest and there is no terminal to ask for its passphrase at. Set ${PASSPHRASE_ENV} in the environment of this command.`
+    );
+  }
+  for (let attempt = 1; ; attempt++) {
+    const passphrase = await promptHidden('Workspace passphrase: ');
+    try {
+      return { vault: openVault(row, passphrase), passphrase };
+    } catch (err) {
+      if (!(err instanceof VaultPassphraseError) || attempt === 3) throw err;
+      console.error('Wrong passphrase. Try again.');
+    }
+  }
+}
+
+/** A passphrase to put a vault under: from `envName` when set, else typed twice at a terminal. */
+async function newVaultPassphrase(envName) {
+  const { MIN_VAULT_PASSPHRASE } = await import('../src/vault.js');
+  const tooShort = `must be at least ${MIN_VAULT_PASSPHRASE} characters: a short one can be guessed by anyone who holds a copy of the database`;
+  const fromEnv = process.env[envName];
+  if (fromEnv) {
+    delete process.env[envName];
+    if (fromEnv.length < MIN_VAULT_PASSPHRASE) throw new Error(`${envName} ${tooShort}`);
+    return fromEnv;
+  }
+  if (!process.stdin.isTTY) throw new Error(`There is no terminal to ask for a new passphrase at. Set ${envName} in the environment of this command.`);
+  const passphrase = await promptHidden(`New passphrase (min ${MIN_VAULT_PASSPHRASE} chars): `);
+  if (passphrase.length < MIN_VAULT_PASSPHRASE) throw new Error(`The passphrase ${tooShort}. Nothing was changed.`);
+  if ((await promptHidden('Type it again: ')) !== passphrase) throw new Error('The two passphrases did not match. Nothing was changed.');
+  return passphrase;
+}
+
+/**
+ * "sovereign vault": encryption at rest from the terminal (ADR-32). There is
+ * no web route for any of this, on purpose: a passphrase is typed here or
+ * set in the environment, never sent over HTTP.
+ */
+async function vaultCommand(argv) {
+  const [action = 'status', ...rest] = argv;
+  const actions = { status: vaultStatusCommand, on: vaultOn, seal: vaultSeal, off: vaultOff, passphrase: vaultPassphrase };
+  if (!Object.hasOwn(actions, action)) {
+    throw new CliError(`Unknown vault action: ${action} (expected status, on, seal, off, or passphrase)`);
+  }
+  if (rest.length) throw new CliError(`vault ${action} does not accept arguments: ${rest.join(' ')}`);
+  await actions[action]();
+}
+
+async function vaultStatusCommand() {
+  const { vaultStatus } = await import('../src/vault-admin.js');
+  const status = vaultStatus(dataDir);
+  if (!status.on) {
+    console.log('Encryption at rest: off');
+    console.log('  A copy of the data folder (a backup, a synced folder, a discarded disk) can be read by whoever holds it.');
+    console.log('  "sovereign vault on" seals what you wrote, inside the database, under a passphrase only you hold.');
+    return;
+  }
+  console.log('Encryption at rest: on');
+  console.log(`  Cipher      ${oneLine(status.cipher)}, one random key for the workspace, a new IV for every value`);
+  console.log(`  Key         wrapped under your passphrase with ${oneLine(status.kdf.name)} (N=${status.kdf.N}, r=${status.kdf.r}, p=${status.kdf.p})`);
+  console.log(`  Turned on   ${oneLine(status.since)}`);
+  console.log(`  Passphrase  ${status.rewrappedAt ? `last changed ${oneLine(status.rewrappedAt)}` : 'not changed since'}`);
+  console.log(`  Sealed      ${status.sealed} protected value${status.sealed === 1 ? '' : 's'}`);
+  console.log(`  Not sealed  ${status.unsealed}`);
+  if (status.unsealed) {
+    console.log(
+      `  ! ${status.unsealed} protected value${status.unsealed === 1 ? ' is' : 's are'} stored unsealed: a "vault on" was interrupted, or a version from before the vault wrote ${status.unsealed === 1 ? 'it' : 'them'}. Run "sovereign vault seal".`
+    );
+  }
+  console.log('  Not covered: the config file (API keys, mask terms), the activity ledger and its signing key, and the shape of your data. See "Encryption at rest" in docs/OPERATIONS.md.');
+}
+
+async function vaultOn() {
+  const { openDb, readVaultRow } = await import('../src/db.js');
+  const { createVault, PASSPHRASE_ENV, VAULT_CIPHER, VAULT_LIMITS } = await import('../src/vault.js');
+  const { turnVaultOn } = await import('../src/vault-admin.js');
+  const config = loadConfig(rootDir);
+  await refuseWhileServerAnswers(config, 'a process that is still running would keep writing unsealed rows');
+  const existing = readVaultRow(dataDir);
+  if (existing) {
+    console.log(`Encryption at rest is already on (since ${oneLine(existing.created_at)}). Nothing was changed.`);
+    return;
+  }
+  const passphrase = await newVaultPassphrase(PASSPHRASE_ENV);
+  const created = createVault(passphrase);
+  const store = openDb(dataDir);
+  store.ledgerEnabled = config.ledger.enabled;
+  try {
+    const { sealed, cleared } = turnVaultOn(store, created);
+    console.log(`Encryption at rest is on: ${sealed} value${sealed === 1 ? '' : 's'} sealed with ${VAULT_CIPHER}, under a key that only your passphrase unwraps.`);
+    reportOldPages(cleared);
+    console.log('');
+    for (const limit of VAULT_LIMITS) console.log(`  - ${limit}`);
+    console.log('');
+    console.log(`From now on every command that opens this workspace needs the passphrase: it is asked for at a terminal, or read from ${PASSPHRASE_ENV} (a service, Docker, an MCP client).`);
+  } finally {
+    store.close();
+  }
+}
+
+async function vaultSeal() {
+  const { openDb, readVaultRow } = await import('../src/db.js');
+  const { sealRemaining } = await import('../src/vault-admin.js');
+  const row = readVaultRow(dataDir);
+  if (!row) throw new Error('Encryption at rest is off, so there is nothing to seal. "sovereign vault on" turns it on.');
+  const { vault } = await unlockRow(row);
+  const store = openDb(dataDir, { vault });
+  try {
+    const { sealed, cleared } = sealRemaining(store);
+    console.log(sealed ? `Sealed ${sealed} value${sealed === 1 ? '' : 's'} that ${sealed === 1 ? 'was' : 'were'} stored unsealed.` : 'Nothing was stored unsealed.');
+    reportOldPages(cleared);
+  } finally {
+    store.close();
+  }
+}
+
+async function vaultOff() {
+  const { openDb, readVaultRow } = await import('../src/db.js');
+  const { turnVaultOff } = await import('../src/vault-admin.js');
+  const config = loadConfig(rootDir);
+  // More than tidiness: a process left running would go on sealing new rows
+  // under a key that, once the vault is off, exists nowhere else.
+  await refuseWhileServerAnswers(config, 'a process that is still running would keep sealing new rows under a key that no longer exists');
+  const row = readVaultRow(dataDir);
+  if (!row) {
+    console.log('Encryption at rest is already off. Nothing was changed.');
+    return;
+  }
+  const { vault } = await unlockRow(row);
+  const store = openDb(dataDir, { vault });
+  store.ledgerEnabled = config.ledger.enabled;
+  try {
+    const { opened, cleared } = turnVaultOff(store);
+    console.log(`Encryption at rest is off: ${opened} value${opened === 1 ? '' : 's'} decrypted in place and the vault removed.`);
+    reportOldPages(cleared);
+    console.log('A copy of the data folder can now be read by whoever holds it. Operating-system disk encryption is the protection that remains.');
+  } finally {
+    store.close();
+  }
+}
+
+async function vaultPassphrase() {
+  const { openDb, readVaultRow } = await import('../src/db.js');
+  const { rewrap } = await import('../src/vault.js');
+  const { storeRewrappedVault } = await import('../src/vault-admin.js');
+  const config = loadConfig(rootDir);
+  const row = readVaultRow(dataDir);
+  if (!row) throw new Error('Encryption at rest is off, so there is no passphrase to change. "sovereign vault on" turns it on.');
+  const { vault, passphrase } = await unlockRow(row);
+  const next = await newVaultPassphrase('SOVEREIGN_NEW_PASSPHRASE');
+  const store = openDb(dataDir, { vault });
+  store.ledgerEnabled = config.ledger.enabled;
+  try {
+    const { cleared } = storeRewrappedVault(store, rewrap(row, passphrase, next));
+    console.log('The passphrase was changed. The data was not rewritten: the same key is now wrapped under the new passphrase.');
+    reportOldPages(cleared);
+    console.log(
+      'The old passphrase still opens any copy of the database made before now, and the key inside such a copy is the key in use today. ' +
+        'If the old passphrase may be known to someone else, run "sovereign vault off" and then "sovereign vault on": that makes a new key.'
+    );
+  } finally {
+    store.close();
+  }
+}
+
+function reportOldPages(cleared) {
+  if (cleared) return;
+  console.log(
+    'The change is saved, but the old pages inside the database file could not be cleared because another program has the database open. ' +
+      'Stop it and run "sovereign vault seal".'
+  );
+}
+
+/**
+ * "vault on" and "vault off" must not run beside a server for this home. The
+ * check asks the configured host and port for /api/status and recognises this
+ * program's answer (or its refusal). LIMIT: it finds a server only where the
+ * config says one listens; a server started with another --port, or an MCP
+ * bridge, is not seen here. Those are stopped by the store itself, which
+ * refuses to go on once the vault has changed under it (see
+ * assertVaultUnchanged in src/db.js).
+ */
+async function refuseWhileServerAnswers(config, why) {
+  const host = ['0.0.0.0', '::', ''].includes(String(config.host ?? '')) ? '127.0.0.1' : String(config.host);
+  const url = `http://${urlHost(host)}:${config.port}`;
+  let ours = false;
+  try {
+    const response = await fetch(`${url}/api/status`, { signal: AbortSignal.timeout(1500), redirect: 'manual' });
+    const body = await response.json().catch(() => null);
+    ours =
+      body !== null && typeof body === 'object' &&
+      (response.ok ? 'version' in body && 'counts' in body : [401, 403].includes(response.status) && typeof body.error === 'string');
+  } catch {
+    // Nothing listening there, or nothing that answers in time.
+  }
+  if (ours) throw new Error(`A SovereignAI server is answering at ${url}. Stop it first: ${why}. Nothing was changed.`);
 }
 
 async function exportPassphrase({ confirm }) {
@@ -761,7 +1027,7 @@ async function importChatCommand(argv) {
   if (flags.from && !supportedPlatforms().includes(flags.from)) {
     throw new CliError(`Unknown --from "${flags.from}". Supported: ${supportedPlatforms().join(', ')}`);
   }
-  const { store, config } = createApp(rootDir);
+  const { store, config } = createApp(rootDir, { vault: await unlockWorkspace() });
   try {
     if (flags.persona && !store.getPersona(flags.persona)) {
       throw new CliError(`No persona with id "${flags.persona}". See the Personas list in settings, or omit --persona.`);
@@ -829,7 +1095,7 @@ async function doctor({ network }) {
   else if (isLoopbackHost(configuredHost)) report('ok', 'Access', `local-only on ${configuredHost}`);
   else report('warn', 'Access token', `not configured for host ${oneLine(configuredHost)}`, 'Use "sovereign start --lan" to generate a remote-access token safely.');
 
-  await inspectDatabase(path.join(rootDir, 'data', 'sovereign.db'), report);
+  await inspectDatabase(path.join(dataDir, 'sovereign.db'), report);
   await inspectProviders(config, { network, report });
   finishDoctor(result);
 }
@@ -871,9 +1137,52 @@ async function inspectDatabase(file, report) {
     report('ok', 'Database', `healthy, ${size}${counts.length ? `; ${counts.join(', ')}` : ''}`);
   } catch {
     report('fail', 'Database', 'could not be opened or failed its integrity check', 'Restore a known-good export or back up the data directory before repairing the database.');
+    return;
   } finally {
     db?.close();
   }
+  await inspectVault(report);
+}
+
+/**
+ * One line on encryption at rest (ADR-32). The doctor reads no protected
+ * value, so it never asks for the passphrase; when SOVEREIGN_PASSPHRASE is
+ * set it checks that it opens the workspace, which is the question a service
+ * or a container that will not start needs answered.
+ */
+async function inspectVault(report) {
+  const { vaultStatus } = await import('../src/vault-admin.js');
+  const { readVaultRow } = await import('../src/db.js');
+  const { openVault, PASSPHRASE_ENV } = await import('../src/vault.js');
+  let status;
+  try {
+    status = vaultStatus(dataDir);
+  } catch {
+    report('warn', 'Encryption at rest', 'could not be read', 'Run "sovereign vault status".');
+    return;
+  }
+  if (!status.on) {
+    report('skip', 'Encryption at rest', 'off; a copy of the data folder is readable by whoever holds it ("sovereign vault on" seals it under a passphrase)');
+    return;
+  }
+  const how = `on (${status.cipher}, key wrapped with ${status.kdf.name} N=${status.kdf.N} r=${status.kdf.r} p=${status.kdf.p})`;
+  if (process.env[PASSPHRASE_ENV]) {
+    try {
+      openVault(readVaultRow(dataDir), process.env[PASSPHRASE_ENV]);
+    } catch {
+      report('fail', 'Encryption at rest', `${how}, but ${PASSPHRASE_ENV} is set and does not open it`, `Correct ${PASSPHRASE_ENV}, or unset it to be asked for the passphrase at a terminal.`);
+      return;
+    }
+  }
+  if (status.unsealed) {
+    report('warn', 'Encryption at rest', `${how}, but ${status.unsealed} protected value(s) are stored unsealed`, 'Run "sovereign vault seal".');
+    return;
+  }
+  report(
+    'ok',
+    'Encryption at rest',
+    `${how}; ${process.env[PASSPHRASE_ENV] ? `${PASSPHRASE_ENV} is set and opens it` : `${PASSPHRASE_ENV} is not set, so commands ask for the passphrase at a terminal`}`
+  );
 }
 
 async function inspectProviders(config, { network, report }) {
