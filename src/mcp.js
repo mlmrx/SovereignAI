@@ -68,7 +68,8 @@ const TOOLS = [
   },
   {
     name: 'list_memories',
-    description: "List the sovereign AI's long-term memory notes.",
+    description:
+      "List the sovereign AI's current long-term memory notes, oldest first. Notes that a newer fact has superseded are kept by the owner but are not returned here.",
     inputSchema: { type: 'object', properties: {} },
   },
 ];
@@ -185,7 +186,9 @@ async function runTool(name, args, { store, config }) {
       return 'Remembered.';
     }
     case 'list_memories': {
-      const memories = store.listMemories();
+      // Current memories only: a superseded note is the owner's record, not
+      // something to hand another model as if it were still true.
+      const memories = store.listActiveMemories();
       return memories.length === 0 ? 'No memories yet.' : memories.map((m) => `- ${m.content}`).join('\n');
     }
     default:

@@ -32,6 +32,11 @@ export const openai = {
   /**
    * Yields { type: 'reasoning', text } (0..n, model thinking — shown live, never
    * persisted), { type: 'delta', text } (0..n), then { type: 'done', usage, stopReason }.
+   *
+   * The provider contract also allows `format` (a JSON schema for the reply).
+   * It is accepted and deliberately NOT sent: servers behind this API disagree
+   * on how structured output is spelled, and some reject fields they do not
+   * know. Callers that pass it get free text back and must parse accordingly.
    */
   async *chatStream({ cfg, model, system, messages, temperature, maxTokens = 32000, signal }) {
     const body = {

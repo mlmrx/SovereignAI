@@ -53,8 +53,12 @@ export const DEFAULT_CONFIG = {
   defaults: { provider: 'ollama', model: '' },
   // Embeddings power semantic knowledge search. Falls back to keyword (BM25) search when unavailable.
   embeddings: { provider: 'ollama', model: 'nomic-embed-text' },
-  // Auto memory: distill durable facts from conversations into long-term memory (extra model call per exchange).
-  memory: { autoExtract: false, extractLocalOnly: false, extractionModel: '' },
+  // Auto memory: distill durable facts from conversations into long-term memory (one extra model call per
+  // exchange, two when a proposed fact overlaps a memory already kept).
+  // minImportance: a machine-proposed fact the model rated below this (1-10) is not stored; unrated facts are.
+  // keepSuperseded: a memory replaced by a newer fact is kept (dated, restorable, never sent to a model);
+  // false deletes it instead.
+  memory: { autoExtract: false, extractLocalOnly: false, extractionModel: '', minImportance: 3, keepSuperseded: true },
   // What leaves your machine is shown before it leaves: with outgoingPreview
   // 'ask', the web UI shows the exact outgoing context before any send to a
   // remote provider, except providers the user listed in outgoingPreviewTrusted
@@ -350,7 +354,7 @@ function normalizeEmbeddings(value) {
 
 function normalizeMemory(value) {
   assertPlainObject(value, 'memory');
-  assertKnownKeys(value, new Set(['autoExtract', 'extractLocalOnly', 'extractionModel']), 'memory');
+  assertKnownKeys(value, new Set(['autoExtract', 'extractLocalOnly', 'extractionModel', 'minImportance', 'keepSuperseded']), 'memory');
   const extractionModel = value.extractionModel === undefined ? '' : String(value.extractionModel).trim();
   if (extractionModel.length > 2048) fail('memory.extractionModel must be at most 2048 characters');
   if (/[\r\n\0]/.test(extractionModel)) fail('memory.extractionModel must be a single-line model name');
@@ -364,6 +368,10 @@ function normalizeMemory(value) {
     // default provider with THIS model — a small local model can own what
     // gets learned about you while chat uses anything.
     extractionModel,
+    // Memory that keeps time (ADR-28). Both keys default when absent, so a
+    // config object written before they existed still validates.
+    minImportance: value.minImportance === undefined ? 3 : integerValue(value.minImportance, 'memory.minImportance', 1, 10),
+    keepSuperseded: value.keepSuperseded === undefined ? true : booleanValue(value.keepSuperseded, 'memory.keepSuperseded'),
   };
 }
 

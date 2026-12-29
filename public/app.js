@@ -728,7 +728,7 @@ function renderChatContext() {
   const knowledgeChip = $('#chat-knowledge-state');
   memoryChip.classList.toggle('on', memoryOn);
   knowledgeChip.classList.toggle('on', knowledgeOn);
-  memoryChip.innerHTML = `${icon('brain')}Memory ${memoryOn ? `· ${state.memories.length}` : 'off'}`;
+  memoryChip.innerHTML = `${icon('brain')}Memory ${memoryOn ? `· ${currentMemories().length}` : 'off'}`;
   knowledgeChip.innerHTML = `${icon('book')}Knowledge ${knowledgeOn ? `· ${state.documents.length} docs` : 'off'}`;
   $('#chat-context-note').textContent = `${persona.name}: ${persona.description || 'custom behavior'}`;
   if (!state.conversationId && !state.streaming) renderEmptyChat();
@@ -1137,7 +1137,7 @@ function renderOutgoingParts(parts) {
   const documents = new Set(sources.map((source) => source.documentId)).size;
   const rows = [
     ['System prompt', `${count(system.length, 'char')} · includes the notes and excerpts below`, system],
-    ['Memories', count(memories.length, 'note'), memories.map((memory) => `- ${memory.content}`).join('\n\n')],
+    ['Memories', count(memories.length, 'note'), memories.map((memory) => `- ${memory.date ? `[${memory.date}] ` : ''}${memory.content}`).join('\n\n')],
     ['Knowledge excerpts', `${count(sources.length, 'excerpt')} from ${count(documents, 'document')}`, sources.map((source, index) => `[${index + 1}] ${source.title || 'Document'}\n${source.excerpt || ''}`).join('\n\n')],
     ['Prior messages', count(history.length, 'message'), history.map((turn) => `${turn.role}: ${turn.content}`).join('\n\n')],
     ['Your message', count(message.length, 'char'), message],
@@ -1468,28 +1468,100 @@ async function loadMemories() {
   if (requestId !== state.memoriesRequestId) return;
   state.memories = memories;
   renderMemories();
-  $('#nav-memory-count').textContent = state.memories.length;
+  $('#nav-memory-count').textContent = currentMemories().length;
   const auto = Boolean(state.config?.memory?.autoExtract);
   $('#memory-mode-badge').className = `runtime-badge ${auto ? 'ok' : 'neutral'}`;
   $('#memory-mode-badge').textContent = auto ? 'Auto-learning on' : 'Manual memory';
 }
 
+/* A memory is current until a newer fact replaces it (valid_to is set then).
+   Replaced notes stay on disk and in this view; they are never sent to a model. */
+function isSuperseded(memory) {
+  return memory.valid_to !== null && memory.valid_to !== undefined;
+}
+
+function currentMemories() {
+  return state.memories.filter((memory) => !isSuperseded(memory));
+}
+
+/* Group the record into threads: a note, then the notes it replaced beneath
+   it (and what those replaced, in turn). A replaced note whose successor is
+   gone — struck, or absent from an import — heads its own thread, and so does
+   anything a broken pointer chain would otherwise leave out: nothing saved is
+   ever missing from this list. */
+function memoryThreads(memories) {
+  const byId = new Map(memories.map((memory) => [memory.id, memory]));
+  const replacedBy = new Map();
+  for (const memory of memories) {
+    if (!isSuperseded(memory) || !byId.has(memory.superseded_by)) continue;
+    if (!replacedBy.has(memory.superseded_by)) replacedBy.set(memory.superseded_by, []);
+    replacedBy.get(memory.superseded_by).push(memory);
+  }
+  const placed = new Set();
+  const collect = (memory, depth, thread) => {
+    if (placed.has(memory.id)) return;
+    placed.add(memory.id);
+    thread.push({ memory, depth, successorListed: byId.has(memory.superseded_by) });
+    for (const older of replacedBy.get(memory.id) || []) collect(older, depth + 1, thread);
+  };
+  const threads = [];
+  const start = (memory) => {
+    const thread = [];
+    collect(memory, 0, thread);
+    if (thread.length) threads.push(thread);
+  };
+  for (const memory of memories) {
+    if (!isSuperseded(memory) || !byId.has(memory.superseded_by)) start(memory);
+  }
+  for (const memory of memories) start(memory);
+  return threads;
+}
+
+function memoryCard({ memory, depth, successorListed }) {
+  const importance = Number.isInteger(memory.importance)
+    ? `<span class="memory-importance" title="Importance from 1 to 10, as rated by the model that wrote this note">${memory.importance}/10</span> `
+    : '';
+  const saved = `${importance}Saved ${formatDate(memory.created_at, { relative: true })}${memoryProvenance(memory)}`;
+  if (!isSuperseded(memory)) {
+    return `
+    <article class="memory-card" data-id="${escapeHtml(memory.id)}">
+      <div><div class="memory-content">${escapeHtml(memory.content)}</div><div class="memory-date">${saved}</div></div>
+      <div class="memory-actions"><button class="mini-btn edit-memory" type="button" aria-label="Edit memory">${icon('edit')}</button><button class="mini-btn danger delete-memory" type="button" aria-label="Forget memory">${icon('trash')}</button></div>
+    </article>`;
+  }
+  const when = formatDate(memory.valid_to) || 'an unknown date';
+  const replaced = depth > 0
+    ? `Replaced on ${escapeHtml(when)} by the note above`
+    : successorListed
+      ? `Replaced on ${escapeHtml(when)} by another note in this list`
+      : `Replaced on ${escapeHtml(when)}; the note that replaced it is no longer here`;
+  return `
+    <article class="memory-card superseded${depth > 0 ? ' nested' : ''}" data-id="${escapeHtml(memory.id)}">
+      <div><div class="memory-content">${escapeHtml(memory.content)}</div><div class="memory-superseded-label">${replaced} · not sent to any model</div><div class="memory-date">${saved}</div></div>
+      <div class="memory-actions"><button class="btn small ghost restore-memory" type="button">Restore</button><button class="btn small ghost danger delete-memory" type="button">Strike</button></div>
+    </article>`;
+}
+
 function renderMemories() {
   const query = $('#memory-search').value.trim().toLowerCase();
-  const memories = state.memories.filter((memory) => !query || memory.content.toLowerCase().includes(query));
+  const threads = memoryThreads(state.memories)
+    .filter((thread) => !query || thread.some(({ memory }) => memory.content.toLowerCase().includes(query)));
   $('#memory-count').textContent = state.memories.length;
+  const superseded = state.memories.length - currentMemories().length;
+  const note = $('#memory-superseded-note');
+  note.hidden = superseded === 0;
+  note.textContent = superseded
+    ? `${superseded} of these ${superseded === 1 ? 'was' : 'were'} replaced by a newer note and ${superseded === 1 ? 'is' : 'are'} kept below for the record. Replaced notes are never sent to a model.`
+    : '';
   const host = $('#memory-list');
-  if (!memories.length) {
+  if (!threads.length) {
     host.innerHTML = `<div class="panel-empty">${query ? 'No memories match this search.' : 'Nothing saved yet. Add one stable fact or preference above.'}</div>`;
     return;
   }
-  host.innerHTML = memories.map((memory) => `
-    <article class="memory-card" data-id="${escapeHtml(memory.id)}">
-      <div><div class="memory-content">${escapeHtml(memory.content)}</div><div class="memory-date">Saved ${formatDate(memory.created_at, { relative: true })}${memoryProvenance(memory)}</div></div>
-      <div class="memory-actions"><button class="mini-btn edit-memory" type="button" aria-label="Edit memory">${icon('edit')}</button><button class="mini-btn danger delete-memory" type="button" aria-label="Forget memory">${icon('trash')}</button></div>
-    </article>`).join('');
+  host.innerHTML = threads.map((thread) => thread.map(memoryCard).join('')).join('');
   $$('.memory-card', host).forEach((card) => {
-    $('.edit-memory', card).addEventListener('click', () => editMemory(card));
+    $('.edit-memory', card)?.addEventListener('click', () => editMemory(card));
+    $('.restore-memory', card)?.addEventListener('click', () => restoreMemory(card.dataset.id));
     $('.delete-memory', card).addEventListener('click', () => deleteMemory(card.dataset.id));
   });
 }
@@ -1548,8 +1620,27 @@ function editMemory(card) {
   });
 }
 
+async function restoreMemory(id) {
+  try {
+    await api.send('POST', `/api/memories/${encodeURIComponent(id)}/restore`);
+    await loadMemories();
+    await refreshCounts();
+    toast('Memory restored. It is current again, alongside the note that replaced it — strike whichever is wrong.', { type: 'success' });
+  } catch (error) { toast(error.message, { type: 'error', title: 'Restore failed' }); }
+}
+
 async function deleteMemory(id) {
-  const confirmed = await confirmAction({ title: 'Forget this memory?', message: 'It will no longer be included in future conversations.', action: 'Forget memory' });
+  const memory = state.memories.find((item) => item.id === id);
+  const replacedOthers = state.memories.some((item) => item.superseded_by === id);
+  const superseded = Boolean(memory && isSuperseded(memory));
+  const message = superseded
+    ? 'It is already out of every conversation. Striking removes it from this record for good.'
+    : replacedOthers
+      ? 'It will no longer be included in future conversations. The note it replaced stays replaced — restore that one if you want it back.'
+      : 'It will no longer be included in future conversations.';
+  const confirmed = await confirmAction(superseded
+    ? { title: 'Strike this replaced memory?', message, action: 'Strike' }
+    : { title: 'Forget this memory?', message, action: 'Forget memory' });
   if (!confirmed) return;
   try {
     await api.send('DELETE', `/api/memories/${encodeURIComponent(id)}`);
@@ -1585,6 +1676,8 @@ async function loadSettings() {
   $('#cfg-auto-memory').checked = Boolean(state.config.memory?.autoExtract);
   $('#cfg-extract-local-only').checked = Boolean(state.config.memory?.extractLocalOnly);
   $('#cfg-extraction-model').value = state.config.memory?.extractionModel || '';
+  $('#cfg-min-importance').value = state.config.memory?.minImportance ?? 3;
+  $('#cfg-keep-superseded').checked = state.config.memory?.keepSuperseded !== false;
   $('#cfg-outgoing-preview').value = state.config.privacy?.outgoingPreview || 'ask';
   state.outgoingTrustedDraft = [...(state.config.privacy?.outgoingPreviewTrusted || [])];
   renderOutgoingTrusted();
@@ -2534,7 +2627,13 @@ $('#settings-save').addEventListener('click', async () => {
     },
     defaults: { provider: $('#cfg-default-provider').value, model: $('#cfg-default-model').value.trim() },
     embeddings: { provider: 'ollama', model: $('#cfg-embed-model').value.trim() },
-    memory: { autoExtract: $('#cfg-auto-memory').checked, extractLocalOnly: $('#cfg-extract-local-only').checked, extractionModel: $('#cfg-extraction-model').value.trim() },
+    memory: {
+      autoExtract: $('#cfg-auto-memory').checked,
+      extractLocalOnly: $('#cfg-extract-local-only').checked,
+      extractionModel: $('#cfg-extraction-model').value.trim(),
+      minImportance: Number($('#cfg-min-importance').value),
+      keepSuperseded: $('#cfg-keep-superseded').checked,
+    },
     privacy: { outgoingPreview: $('#cfg-outgoing-preview').value, outgoingPreviewTrusted: state.outgoingTrustedDraft || [] },
   };
   try {
@@ -2793,6 +2892,13 @@ async function loadMind() {
   untrackedNote.hidden = !mind.memories.untracked;
   if (mind.memories.untracked) {
     untrackedNote.textContent = `${mind.memories.untracked} memor${mind.memories.untracked === 1 ? 'y was' : 'ies were'} recorded before provenance tracking — origin honestly unknown.`;
+  }
+  // The figures above count current memories; replaced ones are kept and
+  // reported on their own line.
+  const supersededNote = $('#mind-superseded-note');
+  supersededNote.hidden = !mind.memories.superseded;
+  if (mind.memories.superseded) {
+    supersededNote.textContent = `${mind.memories.superseded} replaced memor${mind.memories.superseded === 1 ? 'y is' : 'ies are'} kept for the record — not counted above, never sent to a model.`;
   }
   renderMindIgnition(mind.memories);
   renderMindLedger(mind.memories.recent);
@@ -3139,7 +3245,7 @@ window.SOVEREIGN_APP = {
     document.title = status.name || 'SovereignAI';
     $('#conversation-count').textContent = conversations.length;
     $('#nav-doc-count').textContent = documents.length;
-    $('#nav-memory-count').textContent = memories.length;
+    $('#nav-memory-count').textContent = currentMemories().length;
     $('#nav-training-count').textContent = status.counts?.training_projects ?? 0;
     await loadPersonas();
     renderConversationList();

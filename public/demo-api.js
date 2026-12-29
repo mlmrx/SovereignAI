@@ -25,15 +25,19 @@
     { id: 'p-ledger', name: 'Ledger', description: 'Money, renewals, and contracts. Nothing leaves the house.', system_prompt: 'You are precise about numbers.', provider: 'ollama', model: 'gemma4:e4b', temperature: 0.2, use_memory: 1, use_knowledge: 1, created_at: ago(74), updated_at: ago(6) },
   ];
 
+  // valid_to / superseded_by / importance as the server returns them: m-0 was
+  // replaced by m-2 and is kept for the record; importance is the writing
+  // model's 1-10 rating, null where nobody rated (manual and pre-tracking rows).
   let memories = [
-    { id: 'm-1', content: 'Prefers Friday demos with the whole team present.', created_at: ago(37), origin: 'manual', source_conversation_id: null, updated_at: null, author_provider: null, author_model: null },
-    { id: 'm-2', content: 'Ships on Windows 11, tests against WSL Ubuntu before every release.', created_at: ago(31), origin: 'extracted', source_conversation_id: 'c-2', updated_at: null, author_provider: 'ollama', author_model: 'gemma4:e4b' },
-    { id: 'm-3', content: 'Decided in March to keep the mortgage variable — revisit if base rate passes 5%.', created_at: ago(29), origin: 'distilled', source_conversation_id: 'c-3', updated_at: null, author_provider: 'ollama', author_model: 'gemma4:e4b' },
-    { id: 'm-4', content: 'The studio lease renews every March; the notice window is 60 days.', created_at: ago(22), origin: 'distilled', source_conversation_id: 'c-4', updated_at: null, author_provider: 'ollama', author_model: 'gemma4:e4b' },
-    { id: 'm-5', content: 'Wants answers short, with the reasoning shown underneath.', created_at: ago(18), origin: 'extracted', source_conversation_id: 'c-1', updated_at: ago(4), author_provider: 'ollama', author_model: 'gemma4:e4b' },
-    { id: 'm-6', content: 'Allergic to penicillin — noted from the pharmacy import, not from chat.', created_at: ago(15), origin: 'distilled', source_conversation_id: null, updated_at: null, author_provider: 'ollama', author_model: 'gemma4:e4b' },
-    { id: 'm-7', content: 'Drinks too much espresso.', created_at: ago(240), origin: null, source_conversation_id: null, updated_at: null, author_provider: null, author_model: null },
-    { id: 'm-8', content: 'Nephew\'s birthday is 12 October; he is into model trains this year.', created_at: ago(9), origin: 'manual', source_conversation_id: null, updated_at: null, author_provider: null, author_model: null },
+    { id: 'm-0', content: 'Ships on Windows 10, tests against WSL Ubuntu before every release.', created_at: ago(140), origin: 'extracted', source_conversation_id: 'c-0', updated_at: null, author_provider: 'ollama', author_model: 'gemma4:e4b', valid_to: ago(31), superseded_by: 'm-2', importance: 6 },
+    { id: 'm-1', content: 'Prefers Friday demos with the whole team present.', created_at: ago(37), origin: 'manual', source_conversation_id: null, updated_at: null, author_provider: null, author_model: null, valid_to: null, superseded_by: null, importance: null },
+    { id: 'm-2', content: 'Ships on Windows 11, tests against WSL Ubuntu before every release.', created_at: ago(31), origin: 'extracted', source_conversation_id: 'c-2', updated_at: null, author_provider: 'ollama', author_model: 'gemma4:e4b', valid_to: null, superseded_by: null, importance: 6 },
+    { id: 'm-3', content: 'Decided in March to keep the mortgage variable — revisit if base rate passes 5%.', created_at: ago(29), origin: 'distilled', source_conversation_id: 'c-3', updated_at: null, author_provider: 'ollama', author_model: 'gemma4:e4b', valid_to: null, superseded_by: null, importance: 7 },
+    { id: 'm-4', content: 'The studio lease renews every March; the notice window is 60 days.', created_at: ago(22), origin: 'distilled', source_conversation_id: 'c-4', updated_at: null, author_provider: 'ollama', author_model: 'gemma4:e4b', valid_to: null, superseded_by: null, importance: 7 },
+    { id: 'm-5', content: 'Wants answers short, with the reasoning shown underneath.', created_at: ago(18), origin: 'extracted', source_conversation_id: 'c-1', updated_at: ago(4), author_provider: 'ollama', author_model: 'gemma4:e4b', valid_to: null, superseded_by: null, importance: 5 },
+    { id: 'm-6', content: 'Allergic to penicillin — noted from the pharmacy import, not from chat.', created_at: ago(15), origin: 'distilled', source_conversation_id: null, updated_at: null, author_provider: 'ollama', author_model: 'gemma4:e4b', valid_to: null, superseded_by: null, importance: 10 },
+    { id: 'm-7', content: 'Drinks too much espresso.', created_at: ago(240), origin: null, source_conversation_id: null, updated_at: null, author_provider: null, author_model: null, valid_to: null, superseded_by: null, importance: null },
+    { id: 'm-8', content: 'Nephew\'s birthday is 12 October; he is into model trains this year.', created_at: ago(9), origin: 'manual', source_conversation_id: null, updated_at: null, author_provider: null, author_model: null, valid_to: null, superseded_by: null, importance: null },
   ];
 
   let documents = [
@@ -84,16 +88,19 @@
     },
   };
 
+  // What the AI knows now: everything a newer fact has not replaced. Counts,
+  // the Mind view and the portfolio describe these, exactly as the server does.
+  const current = () => memories.filter((m) => !m.valid_to);
   const byOrigin = () => {
     const c = { manual: 0, extracted: 0, distilled: 0, untracked: 0 };
-    for (const m of memories) c[m.origin && c[m.origin] !== undefined ? m.origin : 'untracked']++;
+    for (const m of current()) c[m.origin && c[m.origin] !== undefined ? m.origin : 'untracked']++;
     return c;
   };
 
   const FIXTURES = () => ({
     '/api/status': {
       name: 'Atlas', version: '0.5.0', uptimeSeconds: 82_400,
-      counts: { personas: personas.length, conversations: conversations.length, documents: documents.length, memories: memories.length, training_projects: 1 },
+      counts: { personas: personas.length, conversations: conversations.length, documents: documents.length, memories: current().length, training_projects: 1 },
       defaults: { provider: 'ollama', model: 'gemma4:e4b' },
       setupComplete: true,
     },
@@ -107,7 +114,7 @@
       },
       defaults: { provider: 'ollama', model: 'gemma4:e4b' },
       embeddings: { provider: 'ollama', model: 'nomic-embed-text' },
-      memory: { autoExtract: true, extractLocalOnly: true, extractionModel: 'gemma4:e4b' },
+      memory: { autoExtract: true, extractLocalOnly: true, extractionModel: 'gemma4:e4b', minImportance: 3, keepSuperseded: true },
       privacy: { outgoingPreview: 'ask', outgoingPreviewTrusted: [] },
       training: { enabled: false, baseUrl: 'http://127.0.0.1:7331', authToken: '', allowRemote: false, allowInsecurePrivateNetwork: false },
       limits: { historyChars: 24_000, ragChunks: 6, maxTokens: 32_000 },
@@ -115,7 +122,7 @@
     },
     '/api/mind': {
       name: 'Atlas',
-      memories: { ...byOrigin(), total: memories.length, recent: memories.slice(0, 5).map(clone) },
+      memories: { ...byOrigin(), total: current().length, superseded: memories.length - current().length, recent: current().slice(0, 5).map(clone) },
       imports: { platforms: [{ platform: 'chatgpt', conversations: 212 }, { platform: 'claude', conversations: 64 }], conversations: 276, undistilled: 0 },
       documents: { count: documents.length, embedded: documents.filter((d) => d.embedded > 0).length },
     },
@@ -138,7 +145,7 @@
     '/api/model-recipes': [
       { id: 'r-1', name: 'atlas-terse', base: 'gemma4:e4b', status: 'built', created_at: ago(20) },
     ],
-    '/api/portfolio': { markdown: '# Atlas — portfolio\n\n_A seed crystal of this workspace: memories with provenance, personas, and a knowledge inventory. Paste it into any AI you will ever use._\n\n## Memories (8)\n' + memories.map((m) => `- ${m.content} _(${m.origin || 'origin unknown'})_`).join('\n') },
+    '/api/portfolio': { markdown: '# Atlas — portfolio\n\n_A seed crystal of this workspace: memories with provenance, personas, and a knowledge inventory. Paste it into any AI you will ever use._\n\n## Memories (' + current().length + ')\n' + current().map((m) => `- ${m.content} _(${m.origin || 'origin unknown'})_`).join('\n') },
     '/api/search': [
       { id: 'k-1', documentId: 'd-1', document: 'studio-lease-2026.pdf', content: 'STUDIO LEASE AGREEMENT — 2026. Clause 3. Term. The initial term runs twelve months from 1 March 2026. Clause 14. Renewal. This agreement renews automatically for successive one-year terms each March unless either party gives written notice of non-renewal no later than sixty (60) days before the renewal date. Rent for any renewal term increases by the lesser of 3% or the published CPI figure. Clause 15. Deposit. The security deposit of two months’ rent is held in a separate account and returned within 30 days of move-out, less documented damages.', score: 0.48, method: 'keyword', rank: 1.63, coverage: 1, terms: ['lease', 'renew'], focus: 'Clause 14. Renewal. This agreement renews automatically for successive one-year terms each March unless either party gives written notice of non-renewal no later than sixty (60) days before the renewal date.' },
       { id: 'k-2', documentId: 'd-5', document: 'ops-meeting-2026-08-12.md', content: 'Ops meeting, 12 August 2026. Lease: renewal window opens in January; decide by 1 January whether to give notice (60 days before 1 March). Ask landlord about the CPI clause. Insurance: renewal quote due in October; get two comparison quotes. Subscriptions audit: cancel the two design tools nobody used since May.', score: 0.55, method: 'keyword', rank: 1.55, coverage: 1, terms: ['lease', 'renew'], focus: 'Lease: renewal window opens in January; decide by 1 January whether to give notice (60 days before 1 March). Ask landlord about the CPI clause.' },
@@ -285,8 +292,13 @@
     const persona = personas.find((p) => p.id === body.personaId) || personas[0];
     const message = body.message || '';
     const history = (messages[body.conversationId] || []).map((m) => ({ role: m.role, content: m.content }));
-    const notes = answer.memories.length
-      ? ['Relevant long-term notes the user asked you to remember:\n' + answer.memories.map((m) => `- ${m.content}`).join('\n')]
+    // The notes as the server sends them: oldest first, each with the day it
+    // was recorded.
+    const recalled = answer.memories
+      .map((m) => ({ ...m, date: (memories.find((row) => row.id === m.id)?.created_at || '').slice(0, 10) || null }))
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const notes = recalled.length
+      ? ['Relevant long-term notes the user asked you to remember. They are listed oldest first, each with the date it was recorded; a later note is newer and wins when two disagree:\n' + recalled.map((m) => `- ${m.date ? `[${m.date}] ` : ''}${m.content}`).join('\n')]
       : [];
     const system = [persona.system_prompt, ...notes].join('\n\n---\n\n');
     const context = [{ role: 'system', content: system }, ...history, { role: 'user', content: message }];
@@ -296,7 +308,7 @@
       model: 'gemma4:e4b',
       parts: {
         system,
-        memories: answer.memories,
+        memories: recalled,
         sources: answer.sources.map((s) => ({ documentId: s.documentId, title: s.name, excerpt: s.excerpt, score: 0.82, method: 'hybrid' })),
         history,
         message,
@@ -336,13 +348,29 @@
     // you add appears, a memory you strike is gone. Nothing leaves the browser
     // and a reload restores the fixture.
     if (path === '/api/memories' && method === 'POST') {
-      const created = { id: `m-${Date.now()}`, content: body.content || '', created_at: new Date().toISOString(), origin: 'manual', source_conversation_id: null, updated_at: null, author_provider: null, author_model: null };
+      const created = { id: `m-${Date.now()}`, content: body.content || '', created_at: new Date().toISOString(), origin: 'manual', source_conversation_id: null, updated_at: null, author_provider: null, author_model: null, valid_to: null, superseded_by: null, importance: null };
       memories = [created, ...memories];
       return json(created);
     }
-    const memoryId = path.match(/^\/api\/memories\/(.+)$/);
+    // Restore: a replaced memory becomes current again; the note that replaced
+    // it is left alone. Same answers as the server: 404 unknown, 409 not replaced.
+    const restoreId = path.match(/^\/api\/memories\/([^/]+)\/restore$/);
+    if (restoreId && method === 'POST') {
+      const found = memories.find((m) => m.id === restoreId[1]);
+      if (!found) return json({ error: 'Memory not found' }, 404);
+      if (!found.valid_to) return json({ error: 'This memory is current; only a superseded memory can be restored' }, 409);
+      memories = memories.map((m) => (m.id === found.id ? { ...m, valid_to: null, superseded_by: null } : m));
+      return json(memories.find((m) => m.id === found.id));
+    }
+    const memoryId = path.match(/^\/api\/memories\/([^/]+)$/);
     if (memoryId) {
-      if (method === 'DELETE') { memories = memories.filter((m) => m.id !== memoryId[1]); return json({ ok: true }); }
+      if (method === 'DELETE') {
+        // Striking a note clears pointers to it; what it replaced stays replaced.
+        memories = memories
+          .filter((m) => m.id !== memoryId[1])
+          .map((m) => (m.superseded_by === memoryId[1] ? { ...m, superseded_by: null } : m));
+        return json({ ok: true });
+      }
       if (method === 'PUT' || method === 'PATCH') {
         memories = memories.map((m) => (m.id === memoryId[1] ? { ...m, content: body.content ?? m.content, updated_at: new Date().toISOString() } : m));
         return json(memories.find((m) => m.id === memoryId[1]) || {});

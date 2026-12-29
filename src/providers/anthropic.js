@@ -40,6 +40,9 @@ export const anthropic = {
     return data.map((m) => ({ id: m.id, label: m.display_name ?? m.id }));
   },
 
+  // The provider contract also allows `format` (a JSON schema for the reply).
+  // It is accepted and not sent: nothing new goes to this API because a caller
+  // asked for structure. Callers get free text back and parse accordingly.
   async *chatStream({ cfg, model, system, messages, maxTokens = 32000, signal }) {
     const body = {
       model: model || DEFAULT_ANTHROPIC_MODEL,

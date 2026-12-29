@@ -47,7 +47,10 @@ CREATE TABLE IF NOT EXISTS memories (
   source_conversation_id TEXT,
   updated_at TEXT,
   author_provider TEXT,
-  author_model TEXT
+  author_model TEXT,
+  valid_to TEXT,
+  superseded_by TEXT,
+  importance INTEGER
 );
 CREATE TABLE IF NOT EXISTS life_records (
   id TEXT PRIMARY KEY,
@@ -206,6 +209,16 @@ export function openDb(dataDir) {
   // rows (the author is the human) and on rows that predate tracking.
   ensureColumn(db, 'memories', 'author_provider', 'TEXT');
   ensureColumn(db, 'memories', 'author_model', 'TEXT');
+  // Memory that keeps time (ADR-28). A memory is current from created_at
+  // until valid_to; NULL valid_to means "still current", which is what every
+  // row written before these columns existed reads as. superseded_by names
+  // the memory that replaced it — a pointer, not a foreign key: the successor
+  // may since have been struck, and then the pointer is cleared while valid_to
+  // stays. importance is 1-10 as rated by the model that wrote the memory;
+  // NULL means unrated (manual notes, older rows) and is never backfilled.
+  ensureColumn(db, 'memories', 'valid_to', 'TEXT');
+  ensureColumn(db, 'memories', 'superseded_by', 'TEXT');
+  ensureColumn(db, 'memories', 'importance', 'INTEGER');
   // Which exact weights produced an assistant reply: the Ollama model digest
   // when resolvable, NULL otherwise (remote providers expose no digest —
   // reported as unknown, not guessed).
@@ -254,6 +267,8 @@ export class Store {
     this.knowledgeRevision = 0;
   }
 
+  // `memories` counts current memories only: superseded ones are kept on
+  // disk but are not part of what the AI knows now (ADR-28).
   getCounts() {
     const row = this.db
       .prepare(
@@ -261,7 +276,7 @@ export class Store {
           (SELECT COUNT(*) FROM personas) AS personas,
           (SELECT COUNT(*) FROM conversations) AS conversations,
           (SELECT COUNT(*) FROM documents) AS documents,
-          (SELECT COUNT(*) FROM memories) AS memories,
+          (SELECT COUNT(*) FROM memories WHERE valid_to IS NULL) AS memories,
           (SELECT COUNT(*) FROM training_projects) AS training_projects`
       )
       .get();
@@ -431,16 +446,24 @@ export class Store {
     return this.getConversation(row.id);
   }
 
-  /** Memory counts by provenance origin; NULL origins report as 'untracked'. */
+  /**
+   * Current-memory counts by provenance origin; NULL origins report as
+   * 'untracked'. `total` and the per-origin figures cover current memories
+   * only; `superseded` is reported separately — kept on disk, never sent to
+   * a model.
+   */
   memoryOriginCounts() {
-    const counts = { manual: 0, extracted: 0, distilled: 0, untracked: 0, total: 0 };
+    const counts = { manual: 0, extracted: 0, distilled: 0, untracked: 0, total: 0, superseded: 0 };
     const rows = this.db
-      .prepare("SELECT COALESCE(origin, 'untracked') AS origin, COUNT(*) AS n FROM memories GROUP BY COALESCE(origin, 'untracked')")
+      .prepare(
+        "SELECT COALESCE(origin, 'untracked') AS origin, COUNT(*) AS n FROM memories WHERE valid_to IS NULL GROUP BY COALESCE(origin, 'untracked')"
+      )
       .all();
     for (const row of rows) {
       if (row.origin in counts) counts[row.origin] = Number(row.n);
       counts.total += Number(row.n);
     }
+    counts.superseded = Number(this.db.prepare('SELECT COUNT(*) AS n FROM memories WHERE valid_to IS NOT NULL').get().n);
     return counts;
   }
 
@@ -520,20 +543,39 @@ export class Store {
   }
 
   // ---- Memories (long-term notes) ----
+  /** Every memory, current and superseded — the Memory view and the export show all of it. */
   listMemories() {
     return this.db.prepare('SELECT * FROM memories ORDER BY created_at').all();
   }
 
-  listRecentMemories(limit = 1000) {
+  /**
+   * What the AI knows now: memories that have not been superseded, oldest
+   * first. Everything that feeds a model reads this, never listMemories().
+   * With `limit`, the most recent N current memories (still oldest first).
+   */
+  listActiveMemories({ limit } = {}) {
+    if (limit === undefined) {
+      return this.db.prepare('SELECT * FROM memories WHERE valid_to IS NULL ORDER BY created_at, rowid').all();
+    }
     const bounded = Math.max(1, Math.min(10_000, Number(limit) || 1000));
     return this.db
-      .prepare('SELECT * FROM memories ORDER BY created_at DESC, rowid DESC LIMIT ?')
+      .prepare('SELECT * FROM memories WHERE valid_to IS NULL ORDER BY created_at DESC, rowid DESC LIMIT ?')
       .all(bounded)
       .reverse();
   }
 
-  addMemory(content, { origin = 'manual', sourceConversationId = null, authorProvider = null, authorModel = null } = {}) {
+  getMemory(id) {
+    return this.db.prepare('SELECT * FROM memories WHERE id = ?').get(id) ?? null;
+  }
+
+  addMemory(
+    content,
+    { origin = 'manual', sourceConversationId = null, authorProvider = null, authorModel = null, importance = null } = {}
+  ) {
     if (!MEMORY_ORIGINS.has(origin)) throw new Error(`Unknown memory origin "${origin}"`);
+    if (importance !== null && (!Number.isInteger(importance) || importance < 1 || importance > 10)) {
+      throw new Error('Memory importance must be an integer from 1 to 10, or null for unrated');
+    }
     const row = {
       id: newId(),
       content,
@@ -543,11 +585,14 @@ export class Store {
       updated_at: null,
       author_provider: authorProvider,
       author_model: authorModel,
+      valid_to: null,
+      superseded_by: null,
+      importance,
     };
     this.db
       .prepare(
-        `INSERT INTO memories (id, content, created_at, origin, source_conversation_id, updated_at, author_provider, author_model)
-         VALUES (:id, :content, :created_at, :origin, :source_conversation_id, :updated_at, :author_provider, :author_model)`
+        `INSERT INTO memories (id, content, created_at, origin, source_conversation_id, updated_at, author_provider, author_model, valid_to, superseded_by, importance)
+         VALUES (:id, :content, :created_at, :origin, :source_conversation_id, :updated_at, :author_provider, :author_model, :valid_to, :superseded_by, :importance)`
       )
       .run(row);
     return row;
@@ -558,8 +603,52 @@ export class Store {
     return result.changes ? this.db.prepare('SELECT * FROM memories WHERE id = ?').get(id) : null;
   }
 
+  /**
+   * Mark `oldId` as replaced by `newId`: the old memory stops being current
+   * (valid_to = now) and points at its successor. It stays on disk and in the
+   * export until it is struck. Refuses anything that would make the record
+   * ambiguous: a memory replacing itself, a missing memory on either side, or
+   * a memory that is itself no longer current on either side (which is also
+   * what rules out a cycle).
+   */
+  supersedeMemory(oldId, newId) {
+    if (oldId === newId) throw new Error('A memory cannot supersede itself');
+    const old = this.getMemory(oldId);
+    if (!old) throw new Error(`Cannot supersede memory "${oldId}": it does not exist`);
+    const successor = this.getMemory(newId);
+    if (!successor) throw new Error(`Cannot supersede with memory "${newId}": it does not exist`);
+    if (old.valid_to !== null) throw new Error(`Memory "${oldId}" is already superseded; restore it first`);
+    if (successor.valid_to !== null) throw new Error(`Memory "${newId}" is itself superseded and cannot replace another`);
+    this.db.prepare('UPDATE memories SET valid_to = ?, superseded_by = ? WHERE id = ?').run(now(), newId, oldId);
+    return this.getMemory(oldId);
+  }
+
+  /**
+   * Make a superseded memory current again. The memory that replaced it is
+   * left as it is, so both are current afterwards — which of the two is true
+   * is the owner's call, not this method's. Returns null when the id is unknown.
+   */
+  restoreMemory(id) {
+    const result = this.db.prepare('UPDATE memories SET valid_to = NULL, superseded_by = NULL WHERE id = ?').run(id);
+    return result.changes ? this.getMemory(id) : null;
+  }
+
+  /**
+   * Strike a memory. Pointers that name it are cleared, but a memory it had
+   * replaced STAYS superseded (valid_to is untouched): striking the newer
+   * note must not silently bring an out-of-date one back into the prompt.
+   * Restoring that older note is an explicit act (restoreMemory).
+   */
   deleteMemory(id) {
-    this.db.prepare('DELETE FROM memories WHERE id = ?').run(id);
+    atomic(this.db, () => {
+      this.db.prepare('UPDATE memories SET superseded_by = NULL WHERE superseded_by = ?').run(id);
+      this.db.prepare('DELETE FROM memories WHERE id = ?').run(id);
+    });
+  }
+
+  /** Run several Store writes as one unit: all of them land, or none does. */
+  atomic(action) {
+    return atomic(this.db, action);
   }
 
   // ---- Life records (extracted from imported life data, e.g. email) ----
@@ -1007,7 +1096,7 @@ export class Store {
       conversations: 'INSERT OR REPLACE INTO conversations (id, persona_id, title, created_at, updated_at, external_id, source_platform, distilled_at) VALUES (:id, :persona_id, :title, :created_at, :updated_at, :external_id, :source_platform, :distilled_at)',
       messages: 'INSERT OR REPLACE INTO messages (id, conversation_id, role, content, provider, model, model_digest, tokens_in, tokens_out, created_at) VALUES (:id, :conversation_id, :role, :content, :provider, :model, :model_digest, :tokens_in, :tokens_out, :created_at)',
       memories:
-        'INSERT OR REPLACE INTO memories (id, content, created_at, origin, source_conversation_id, updated_at, author_provider, author_model) VALUES (:id, :content, :created_at, :origin, :source_conversation_id, :updated_at, :author_provider, :author_model)',
+        'INSERT OR REPLACE INTO memories (id, content, created_at, origin, source_conversation_id, updated_at, author_provider, author_model, valid_to, superseded_by, importance) VALUES (:id, :content, :created_at, :origin, :source_conversation_id, :updated_at, :author_provider, :author_model, :valid_to, :superseded_by, :importance)',
       life_records:
         'INSERT OR REPLACE INTO life_records (id, kind, merchant, amount, currency, occurred_at, renews_at, confidence, source_platform, external_id, subject, sender, excerpt, created_at) VALUES (:id, :kind, :merchant, :amount, :currency, :occurred_at, :renews_at, :confidence, :source_platform, :external_id, :subject, :sender, :excerpt, :created_at)',
       documents: 'INSERT OR REPLACE INTO documents (id, name, size, chunk_count, embedded, created_at) VALUES (:id, :name, :size, :chunk_count, :embedded, :created_at)',
@@ -1300,6 +1389,16 @@ function normalizeMemory(row) {
   if (origin !== null && !MEMORY_ORIGINS.has(origin)) {
     throw new Error(`origin must be one of ${[...MEMORY_ORIGINS].join(', ')}, or null`);
   }
+  // Archives written before memory kept time (ADR-28) carry none of these
+  // three fields: every such memory imports as current and unrated.
+  const validTo = nullableTimestamp(row.valid_to, 'valid_to');
+  const supersededBy = nullableText(row.superseded_by, 'superseded_by', 512);
+  if (supersededBy !== null && validTo === null) {
+    throw new Error('superseded_by requires valid_to: a memory that is still current has not been replaced');
+  }
+  if (supersededBy !== null && supersededBy === row.id) throw new Error('superseded_by must not name the memory itself');
+  const importance = nullableInteger(row.importance, 'importance', 1);
+  if (importance !== null && importance > 10) throw new Error('importance must be an integer from 1 to 10, or null');
   return {
     id: requiredId(row.id, 'id'),
     content: requiredText(row.content, 'content', 20 * 1024 * 1024),
@@ -1311,6 +1410,11 @@ function normalizeMemory(row) {
     updated_at: nullableTimestamp(row.updated_at, 'updated_at'),
     author_provider: nullableText(row.author_provider, 'author_provider', 64),
     author_model: nullableText(row.author_model, 'author_model', 2048),
+    valid_to: validTo,
+    // A pointer to the memory that replaced this one, not a live foreign key:
+    // the successor may have been struck since, or left out of this archive.
+    superseded_by: supersededBy,
+    importance,
   };
 }
 

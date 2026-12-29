@@ -31,13 +31,20 @@ export const ollama = {
    * Yields { type: 'reasoning', text } (0..n — Ollama >= 0.9 emits message.thinking
    * for thinking models; absent otherwise), { type: 'delta', text } (0..n), then
    * { type: 'done', usage, stopReason }.
+   *
+   * `format` (optional) is a JSON schema object: Ollama constrains the reply to
+   * JSON matching it (the top-level `format` field of /api/chat — structured
+   * outputs, added in Ollama 0.5). An older Ollama may refuse the request, and
+   * the constraint covers shape, not meaning — callers still validate what
+   * comes back.
    */
-  async *chatStream({ cfg, model, system, messages, temperature, maxTokens = 32000, signal }) {
+  async *chatStream({ cfg, model, system, messages, temperature, maxTokens = 32000, signal, format }) {
     const body = {
       model,
       stream: true,
       messages: [...(system ? [{ role: 'system', content: system }] : []), ...messages],
     };
+    if (format) body.format = format;
     body.options = { num_predict: maxTokens };
     if (temperature !== null && temperature !== undefined) body.options.temperature = temperature;
     const res = await safeFetch(`${cfg.baseUrl}/api/chat`, {
