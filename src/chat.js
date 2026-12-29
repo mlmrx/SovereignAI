@@ -1,6 +1,7 @@
 import { getProvider, isLocalProviderEndpoint, providerEndpointHost } from './providers/index.js';
 import { retrieve, formatContext } from './rag/retriever.js';
 import { autoExtractMemories, extractionTarget } from './memory-extract.js';
+import { createUnmaskStream, headWithin, maskerForSend } from './privacy/mask.js';
 import { HttpError } from './util.js';
 
 /**
@@ -11,6 +12,20 @@ import { HttpError } from './util.js';
  * `POST /api/chat/preview` shows before a remote send (ADR-26) and what
  * `handleChat` streams from, so the declaration and the request cannot drift
  * apart. Retrieval runs (it is a read); nothing is created or written.
+ *
+ * Masking (ADR-29) happens here and nowhere else. When the endpoint is remote
+ * and `privacy.mask` is on, everything that leaves — the system prompt with
+ * its notes and excerpts, the history, the new message — is passed through
+ * ONE masker and returned under `outgoing`. The provider call, the
+ * declaration and the sizes all read `outgoing`, so they cannot disagree
+ * about what left. `message`, `memories` and `sources` beside it stay as the
+ * person wrote them: they are for the local database and for the browser on
+ * this machine. A local endpoint gets no masker and `outgoing` is the
+ * original text, untouched.
+ *
+ * Limit: retrieval runs before masking, on the real message. If the
+ * embeddings provider is itself a remote endpoint, the query it embeds is
+ * not masked and is not part of the declaration.
  */
 export async function assembleChatRequest({ store, config, conversationId, personaId, message }) {
   const text = typeof message === 'string' ? message.trim() : '';
@@ -23,9 +38,39 @@ export async function assembleChatRequest({ store, config, conversationId, perso
   const conversation = conversationId ? store.getConversation(conversationId) : null;
   if (conversationId && !conversation) throw new HttpError(404, 'Conversation not found');
 
+  const local = isLocalProviderEndpoint(provider.id, providerCfg);
+  const masker = maskerForSend(config, { local });
+  const leaving = (value) => (masker ? masker.mask(value) : value);
+
   // History is the transcript as stored before this turn is persisted.
-  const history = trimHistory(conversation ? store.listMessages(conversation.id) : [], config.limits.historyChars);
-  const { system, sources, memories } = await buildSystemPrompt({ store, config, persona, query: text });
+  const stored = conversation ? store.listMessages(conversation.id) : [];
+  const history = historyClearOfCutValues(trimHistory(stored, config.limits.historyChars), stored, masker);
+  const { system, sources, memories } = await buildSystemPrompt({ store, config, persona, query: text, masker });
+
+  // The budgets above (history, notes) are measured on the real text; a
+  // placeholder can be longer than the value it stands for, so the masked
+  // context may run a little over them. The sizes reported are the real ones.
+  // In wire order — system, history, message — so placeholders are numbered
+  // in the order the model reads them.
+  const outgoing = {
+    system: leaving(system),
+    history: masker ? history.map((turn) => ({ role: turn.role, content: leaving(turn.content) })) : history,
+    message: leaving(text),
+  };
+  // The exact array handed to provider.chatStream.
+  outgoing.messages = [...outgoing.history, { role: 'user', content: outgoing.message }];
+  // Counted here, from what crosses the wire and nothing else: the notes and
+  // excerpts masked below for the declaration repeat text that is already
+  // inside the system prompt and would be counted twice.
+  const masked = masker ? masker.entries() : [];
+  outgoing.memories = memories.map((memory) => ({ id: memory.id, content: leaving(memory.content) }));
+  outgoing.sources = sources.map((source) => ({
+    documentId: source.documentId,
+    title: leaving(source.document),
+    excerpt: leaving(source.content),
+    score: source.score,
+    method: source.method,
+  }));
 
   return {
     persona,
@@ -33,15 +78,17 @@ export async function assembleChatRequest({ store, config, conversationId, perso
     provider,
     providerCfg,
     model,
-    local: isLocalProviderEndpoint(provider.id, providerCfg),
+    local,
     endpointHost: providerEndpointHost(providerCfg),
-    system,
+    // As the person wrote them — for the local database and this machine's browser.
+    message: text,
     memories,
     sources,
-    history,
-    message: text,
-    // The exact array handed to provider.chatStream.
-    messages: [...history, { role: 'user', content: text }],
+    // As it leaves — the only form a provider, the declaration or a size may read.
+    outgoing,
+    // Null when nothing is to be altered (local endpoint, or masking off).
+    masker,
+    masked,
     temperature: provider.id === 'anthropic' ? undefined : persona.temperature,
   };
 }
@@ -52,10 +99,12 @@ export async function assembleChatRequest({ store, config, conversationId, perso
  * user turn — the `messages` array an OpenAI-compatible or Ollama endpoint
  * receives verbatim (Anthropic carries the same content as `system` +
  * `messages`). "bytes" everywhere in the product means the UTF-8 length of
- * this array serialized as JSON.
+ * this array serialized as JSON. With masking on, this is the masked text:
+ * the sizes are the sizes of what really left.
  */
 export function outgoingContext(request) {
-  return [...(request.system ? [{ role: 'system', content: request.system }] : []), ...request.messages];
+  const { system, messages } = request.outgoing;
+  return [...(system ? [{ role: 'system', content: system }] : []), ...messages];
 }
 
 /** Sizes of what leaves: characters of content, bytes on the wire, a rough token count, message count. */
@@ -74,6 +123,12 @@ export function outgoingTotals(request) {
  * The customs declaration (ADR-26): everything that would leave for this turn,
  * with sizes, and nothing else — no API key, no endpoint URL (host only), and
  * no write of any kind. Same body and validation as `handleChat`.
+ *
+ * With masking on (ADR-29) every part is shown as it will leave, placeholders
+ * in place. `masked` says what was substituted and how often; `maskMap` says
+ * what each placeholder stands for. The map is the one thing here that does
+ * NOT leave: this response goes to the person's own browser so their dialog
+ * can show it, and it is never sent to a provider or written anywhere.
  */
 export async function previewChatRequest({ store, config, body }) {
   const request = await assembleChatRequest({
@@ -93,20 +148,16 @@ export async function previewChatRequest({ store, config, body }) {
     provider: { id: provider.id, label: provider.label, local: request.local, host: request.endpointHost },
     model: request.model,
     parts: {
-      system: request.system,
-      memories: request.memories.map((m) => ({ id: m.id, content: m.content })),
-      sources: request.sources.map((s) => ({
-        documentId: s.documentId,
-        title: s.document,
-        excerpt: s.content,
-        score: s.score,
-        method: s.method,
-      })),
-      history: request.history,
-      message: request.message,
+      system: request.outgoing.system,
+      memories: request.outgoing.memories,
+      sources: request.outgoing.sources,
+      history: request.outgoing.history,
+      message: request.outgoing.message,
     },
     totals: outgoingTotals(request),
     extraction,
+    masked: request.masked.map(({ placeholder, kind, occurrences }) => ({ placeholder, kind, occurrences })),
+    maskMap: (request.masker?.entries() ?? []).map(({ placeholder, value }) => ({ placeholder, value })),
   };
 }
 
@@ -123,7 +174,7 @@ export async function handleChat({ store, config, body, sse, signal }) {
     personaId: body.personaId,
     message: body.message,
   });
-  const { persona, provider, providerCfg, model, system, message } = request;
+  const { persona, provider, providerCfg, model, message, masker } = request;
   // The stream's meta carries excerpts of what was placed in the prompt; the
   // full text is the preview's business (ADR-26).
   const sources = request.sources.map(({ content, ...source }) => source);
@@ -150,8 +201,11 @@ export async function handleChat({ store, config, body, sse, signal }) {
     sources,
     memories,
     // The receipt (ADR-26): how much left and for which host — null when the
-    // provider is local and nothing left the machine.
-    outgoing: request.local ? null : { ...outgoingTotalsForReceipt(request), host: request.endpointHost },
+    // provider is local and nothing left the machine. `masked` is how many
+    // distinct placeholders stood in for the person's values (ADR-29).
+    outgoing: request.local
+      ? null
+      : { ...outgoingTotalsForReceipt(request), host: request.endpointHost, masked: request.masked.length },
   });
 
   let text = '';
@@ -162,33 +216,63 @@ export async function handleChat({ store, config, body, sse, signal }) {
   let reasoningChars = 0;
   let usage = {};
   let stopReason = 'end_turn';
+
+  // The model answers in placeholders; the person reads their own words
+  // (ADR-29). Both streams are restored before anything reaches the browser or
+  // the database, through a restorer that waits when a delta ends in the
+  // middle of a placeholder. When nothing was masked the deltas pass through
+  // exactly as before.
+  const restoring = Boolean(masker) && masker.entries().length > 0;
+  const answerStream = restoring ? createUnmaskStream(masker) : null;
+  const reasoningStream = restoring ? createUnmaskStream(masker) : null;
+  const emitAnswer = (chunk) => {
+    if (restoring && !chunk) return; // the restorer is holding a tail back
+    text += chunk;
+    sse.send('delta', { text: chunk });
+  };
+  const emitReasoning = (chunk) => {
+    if (restoring && !chunk) return;
+    reasoningChars += chunk.length;
+    sse.send('reasoning', { text: chunk });
+  };
+
   try {
     const stream = provider.chatStream({
       cfg: providerCfg,
       model,
-      system,
-      messages: request.messages,
+      system: request.outgoing.system,
+      messages: request.outgoing.messages,
       temperature: request.temperature,
       maxTokens: config.limits.maxTokens,
       signal,
     });
     for await (const part of stream) {
       if (part.type === 'delta') {
-        text += part.text;
-        sse.send('delta', { text: part.text });
+        // Reasoning comes first; whatever it was still holding belongs before the answer.
+        if (restoring) emitReasoning(reasoningStream.flush());
+        emitAnswer(restoring ? answerStream.push(part.text) : part.text);
       } else if (part.type === 'reasoning') {
-        reasoningChars += part.text.length;
-        sse.send('reasoning', { text: part.text });
+        emitReasoning(restoring ? reasoningStream.push(part.text) : part.text);
       } else if (part.type === 'done') {
         usage = part.usage ?? {};
         stopReason = part.stopReason ?? 'end_turn';
       }
     }
+    if (restoring) {
+      emitReasoning(reasoningStream.flush());
+      emitAnswer(answerStream.flush());
+    }
   } catch (err) {
     if (signal?.aborted) {
-      // client went away mid-stream — keep whatever was generated
+      // client went away mid-stream — keep whatever was generated, including
+      // the tail the restorer was still holding (nobody is left to send it to)
+      if (restoring) text += answerStream.flush();
       persistAssistant();
       return;
+    }
+    if (restoring) {
+      emitReasoning(reasoningStream.flush());
+      emitAnswer(answerStream.flush());
     }
     if (text) sse.send('delta', { text: `\n\n⚠️ Stream interrupted: ${err.message}` });
     persistAssistant(err.message);
@@ -316,13 +400,37 @@ export function trimHistory(messages, maxChars) {
   return out;
 }
 
-async function buildSystemPrompt({ store, config, persona, query }) {
+/**
+ * `trimHistory` cuts the oldest kept turn to fit the character budget. When
+ * the send is masked, a cut inside a listed value would leave its tail
+ * readable ("…es Duarte") and unmatched, so the cut is moved to the end of
+ * that value. Without a masker the history is returned as it came.
+ */
+function historyClearOfCutValues(history, stored, masker) {
+  if (!masker || history.length === 0) return history;
+  // `history` is a suffix of `stored`; only its first turn can have been cut.
+  const original = stored[stored.length - history.length].content;
+  const kept = history[0].content.length;
+  if (kept >= original.length) return history;
+  const content = original.slice(masker.safeCut(original, original.length - kept, 'tail'));
+  const rest = history.slice(1);
+  if (content) return [{ role: history[0].role, content }, ...rest];
+  // The whole remainder was one value: drop the turn, and keep the rule that
+  // a transcript starts with a user turn.
+  while (rest.length > 0 && rest[0].role !== 'user') rest.shift();
+  return rest;
+}
+
+async function buildSystemPrompt({ store, config, persona, query, masker }) {
   const parts = [persona.system_prompt];
   let sources = [];
   let memories = [];
 
   if (persona.use_memory) {
-    const selected = selectMemories(store.listRecentMemories?.(1000) ?? store.listMemories(), query);
+    // Notes are cut to a budget too; with a masker, never through a value it would substitute.
+    const selected = selectMemories(store.listRecentMemories?.(1000) ?? store.listMemories(), query, {
+      cut: (content, max) => headWithin(masker, content, max),
+    });
     if (selected.length > 0) {
       parts.push('Relevant long-term notes the user asked you to remember:\n' + selected.map((m) => `- ${m.content}`).join('\n'));
       // Reported to clients so recall can be shown truthfully: these notes
@@ -357,7 +465,7 @@ async function buildSystemPrompt({ store, config, persona, query }) {
 export function selectMemories(
   memories,
   query,
-  { maxChars = 6000, maxItems = 24, maxTerms = 128, maxCandidates = 1000 } = {}
+  { maxChars = 6000, maxItems = 24, maxTerms = 128, maxCandidates = 1000, cut = (content, max) => content.slice(0, max) } = {}
 ) {
   // Both chat input and imported memory can be large. Retrieval must stay
   // predictably bounded because it runs on the single Node event loop before
@@ -370,7 +478,7 @@ export function selectMemories(
   const firstCandidate = Math.max(0, memories.length - maxCandidates);
   const candidates = memories.slice(firstCandidate);
   const ranked = candidates.map((memory, candidateIndex) => {
-    const content = String(memory.content ?? '').slice(0, Math.max(maxChars, 2000));
+    const content = cut(String(memory.content ?? ''), Math.max(maxChars, 2000));
     const lower = content.toLowerCase();
     let score = 0;
     for (const term of terms) if (lower.includes(term)) score++;
@@ -384,7 +492,8 @@ export function selectMemories(
     if (!entry.content || selected.length >= maxItems) continue;
     const remaining = maxChars - used;
     if (remaining <= 0) break;
-    const content = entry.content.slice(0, remaining);
+    const content = cut(entry.content, remaining);
+    if (!content) continue; // only when `cut` gave way to a value that did not fit
     selected.push({ ...entry.memory, content });
     used += content.length + 2;
   }

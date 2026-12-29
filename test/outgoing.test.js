@@ -193,8 +193,12 @@ test('the preview is the request: byte-identical context, nothing written, host 
       chars,
       approxTokens: Math.ceil(chars / 4),
       host: REMOTE_HOST,
+      masked: 0,
     });
     assert.equal(meta.outgoing.bytes, manifest.totals.bytes);
+    // Masking is off: the declaration says so with two empty lists, not by omission.
+    assert.deepEqual(manifest.masked, []);
+    assert.deepEqual(manifest.maskMap, []);
     // The existing meta contract still holds: excerpt-only sources, excerpt-only memories.
     assert.equal(meta.sources[0].documentId, document.id);
     assert.ok(!('content' in meta.sources[0]));
@@ -221,6 +225,100 @@ test('the preview is the request: byte-identical context, nothing written, host 
     assert.deepEqual(remote.requests[1].body.messages, flatten(preview2.body.parts));
     const meta2 = parseSse(chat2.text)[0].data;
     assert.equal(meta2.outgoing.bytes, preview2.body.totals.bytes);
+  } finally {
+    remote.restore();
+    await t.close();
+  }
+});
+
+test('with masking on the preview is still the request: placeholders in the declaration, the same bytes on the wire, real words at home', async () => {
+  const remote = stubRemoteProvider();
+  const t = await startTempApp({
+    ...remoteConfig,
+    privacy: { mask: { enabled: true, terms: ['Aurora', 'Windows 11'], patterns: ['email'] } },
+  });
+  try {
+    const { persona } = seedWorkspace(t.app.store);
+    const question = 'Is Aurora still the launch codename? Reply to ines@example.com.';
+    const secrets = ['Aurora', 'Windows 11', 'ines@example.com'];
+    const before = snapshot(t.app.store);
+
+    const preview = await t.send('POST', '/api/chat/preview', { message: question, personaId: persona.id });
+    assert.equal(preview.status, 200, preview.text);
+    const manifest = preview.body;
+    // Every part is shown as it will leave. Numbered in wire order: the note
+    // in the system prompt first, then the excerpt, then the message.
+    assert.equal(manifest.parts.message, 'Is [[TERM_2]] still the launch codename? Reply to [[EMAIL_1]].');
+    assert.match(manifest.parts.system, /ships on \[\[TERM_1\]\] and tests on WSL/);
+    assert.match(manifest.parts.system, /launch codename is \[\[TERM_2\]\]\./);
+    assert.equal(manifest.parts.memories[0].content, 'The user ships on [[TERM_1]] and tests on WSL before every release.');
+    assert.equal(manifest.parts.sources[0].excerpt, 'The private launch codename is [[TERM_2]].');
+    for (const secret of secrets) {
+      assert.ok(!JSON.stringify(manifest.parts).includes(secret), `"${secret}" must not appear in what the declaration says will leave`);
+    }
+    // Counted from what crosses the wire: once in the system prompt, once in the message.
+    assert.deepEqual(manifest.masked, [
+      { placeholder: '[[TERM_1]]', kind: 'term', occurrences: 1 },
+      { placeholder: '[[TERM_2]]', kind: 'term', occurrences: 2 },
+      { placeholder: '[[EMAIL_1]]', kind: 'email', occurrences: 1 },
+    ]);
+    // The map is separate, and it is the only place the values appear.
+    assert.deepEqual(manifest.maskMap, [
+      { placeholder: '[[TERM_1]]', value: 'Windows 11' },
+      { placeholder: '[[TERM_2]]', value: 'Aurora' },
+      { placeholder: '[[EMAIL_1]]', value: 'ines@example.com' },
+    ]);
+    // The sizes are the sizes of the masked text — of what really leaves.
+    const context = flatten(manifest.parts);
+    const chars = context.reduce((sum, part) => sum + part.content.length, 0);
+    assert.deepEqual(manifest.totals, {
+      chars,
+      bytes: Buffer.byteLength(JSON.stringify(context), 'utf8'),
+      approxTokens: Math.ceil(chars / 4),
+      messages: 2,
+    });
+    assert.deepEqual(snapshot(t.app.store), before, 'a masked preview is still a read');
+    assert.equal(remote.requests.length, 0);
+
+    // The real send: byte for byte what the declaration showed.
+    const chat = await t.send('POST', '/api/chat', { message: question, personaId: persona.id });
+    assert.equal(chat.status, 200);
+    const events = parseSse(chat.text);
+    const meta = events[0].data;
+    assert.equal(remote.requests.length, 1);
+    const sent = remote.requests[0];
+    assert.deepEqual(sent.body.messages, context);
+    assert.equal(JSON.stringify(sent.body.messages), JSON.stringify(context), 'identical when serialized, too');
+    for (const secret of secrets) {
+      assert.ok(!JSON.stringify(sent.body).includes(secret), `"${secret}" must not reach the provider`);
+    }
+    assert.deepEqual(meta.outgoing, {
+      bytes: Buffer.byteLength(JSON.stringify(sent.body.messages), 'utf8'),
+      chars,
+      approxTokens: Math.ceil(chars / 4),
+      host: REMOTE_HOST,
+      masked: 3,
+    });
+    assert.equal(meta.outgoing.bytes, manifest.totals.bytes);
+    // On this machine the words are the person's own: the stream's excerpts and the stored turn.
+    assert.match(meta.memories[0].excerpt, /Windows 11/);
+    const stored = t.app.store.listMessages(meta.conversationId);
+    assert.equal(stored[0].content, question, 'the database keeps the real message, never the masked one');
+    assert.equal(stored[1].content, REPLY);
+
+    // Second turn: the stored history is real, and it is masked again on the way out.
+    const follow = 'And who chose it?';
+    const preview2 = await t.send('POST', '/api/chat/preview', { message: follow, personaId: persona.id, conversationId: meta.conversationId });
+    assert.equal(preview2.status, 200, preview2.text);
+    assert.equal(preview2.body.parts.history[0].content, 'Is [[TERM_2]] still the launch codename? Reply to [[EMAIL_1]].');
+    assert.equal(preview2.body.parts.history[1].content, 'The codename is [[TERM_2]].');
+    const chat2 = await t.send('POST', '/api/chat', { message: follow, personaId: persona.id, conversationId: meta.conversationId });
+    assert.equal(chat2.status, 200);
+    assert.deepEqual(remote.requests[1].body.messages, flatten(preview2.body.parts));
+    for (const secret of secrets) {
+      assert.ok(!JSON.stringify(remote.requests[1].body).includes(secret), `"${secret}" must not reach the provider in the history either`);
+    }
+    assert.equal(parseSse(chat2.text)[0].data.outgoing.bytes, preview2.body.totals.bytes);
   } finally {
     remote.restore();
     await t.close();
@@ -283,7 +381,11 @@ test('a local provider never gates: local flag, loopback host, no receipt, and r
     // Trust is a config write with the same validation as the file.
     const trusted = await t.send('PUT', '/api/config', { privacy: { outgoingPreviewTrusted: ['anthropic'] } });
     assert.equal(trusted.status, 200, trusted.text);
-    assert.deepEqual(trusted.body.privacy, { outgoingPreview: 'ask', outgoingPreviewTrusted: ['anthropic'] });
+    assert.deepEqual(trusted.body.privacy, {
+      outgoingPreview: 'ask',
+      outgoingPreviewTrusted: ['anthropic'],
+      mask: { enabled: false, terms: [], patterns: [] },
+    });
     const typo = await t.send('PUT', '/api/config', { privacy: { outgoingPreviewTrusted: ['gemini'] } });
     assert.equal(typo.status, 400);
     assert.match(typo.body.error, /outgoingPreviewTrusted\[0\] must be one of/);
@@ -377,8 +479,9 @@ test('headless channels do not gate: /api/ask sends to a remote provider straigh
 });
 
 test('privacy config: defaults, the enum, and only known provider ids can be trusted', () => {
-  assert.deepEqual(DEFAULT_CONFIG.privacy, { outgoingPreview: 'ask', outgoingPreviewTrusted: [] });
-  assert.deepEqual(normalizeConfig(DEFAULT_CONFIG).privacy, { outgoingPreview: 'ask', outgoingPreviewTrusted: [] });
+  const defaults = { outgoingPreview: 'ask', outgoingPreviewTrusted: [], mask: { enabled: false, terms: [], patterns: [] } };
+  assert.deepEqual(DEFAULT_CONFIG.privacy, defaults);
+  assert.deepEqual(normalizeConfig(DEFAULT_CONFIG).privacy, defaults);
   const current = structuredClone(DEFAULT_CONFIG);
   assert.equal(mergeConfigUpdate(current, { privacy: { outgoingPreview: 'off' } }).privacy.outgoingPreview, 'off');
   assert.deepEqual(
@@ -395,7 +498,7 @@ test('privacy config: defaults, the enum, and only known provider ids can be tru
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-outgoing-config-'));
   try {
     fs.writeFileSync(path.join(home, 'sovereign.config.json'), JSON.stringify({ name: 'Older' }));
-    assert.deepEqual(loadConfig(home).privacy, { outgoingPreview: 'ask', outgoingPreviewTrusted: [] });
+    assert.deepEqual(loadConfig(home).privacy, defaults);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
@@ -423,7 +526,7 @@ test('the web UI is wired: gate before send, dialog markup, receipt, trusted chi
   assert.match(appJs, /dialog\.returnValue = 'cancel';[\s\S]*?dialog\.showModal\(\);[\s\S]*?\$\('#outgoing-send'\)\.focus\(\)/, 'cancel by default, focus moves into the dialog');
   assert.match(appJs, /inputEl\.focus\(\);\s*resolve\(send\);/, 'focus returns to the composer');
   assert.match(appJs, /privacy: \{ outgoingPreviewTrusted: \[\.\.\.current, providerId\] \}/, '"don\'t ask again" is a config write');
-  assert.match(appJs, /privacy: \{ outgoingPreview: \$\('#cfg-outgoing-preview'\)\.value, outgoingPreviewTrusted: state\.outgoingTrustedDraft/, 'settings save both keys');
+  assert.match(appJs, /privacy: \{ outgoingPreview: \$\('#cfg-outgoing-preview'\)\.value, outgoingPreviewTrusted: state\.outgoingTrustedDraft \|\| \[\], mask: maskSettingsFromForm\(\) \}/, 'settings save all three keys');
   assert.match(appJs, /class="trusted-revoke"/, 'trusted providers are removable chips');
 
   assert.match(html, /<dialog id="outgoing-dialog"[^>]*aria-labelledby="outgoing-title"/);
@@ -445,6 +548,7 @@ test('the web UI is wired: gate before send, dialog markup, receipt, trusted chi
   assert.match(demo, /path === '\/api\/chat\/preview' && method === 'POST'/);
   assert.match(demo, /provider: \{ id: 'ollama', label: 'Ollama', local: true, host: 'localhost:11434' \}/);
   assert.match(demo, /outgoing: null/);
-  assert.match(demo, /privacy: \{ outgoingPreview: 'ask', outgoingPreviewTrusted: \[\] \}/);
+  assert.match(demo, /privacy: \{ outgoingPreview: 'ask', outgoingPreviewTrusted: \[\], mask: \{ enabled: false, terms: \[\], patterns: \[\] \} \}/);
+  assert.match(demo, /masked: \[\],\s+maskMap: \[\],/, 'the demo manifest carries the masking lists, empty');
   assert.match(demo, /id: 'anthropic'[^\n]*local: false/);
 });

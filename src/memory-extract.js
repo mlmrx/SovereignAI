@@ -1,4 +1,28 @@
 import { getProvider, isLocalProviderEndpoint } from './providers/index.js';
+import { headWithin, maskerForSend } from './privacy/mask.js';
+
+/*
+ * Masking (ADR-29) for the calls that WRITE memory. When the model that would
+ * write is on a remote endpoint and `privacy.mask` is on, the instruction and
+ * the prompt (the known notes and the exchange) leave with placeholders, and
+ * what the model returns is restored on this machine before a single fact is
+ * parsed, compared or stored. A local endpoint is not touched. Same limits as
+ * chat: only the listed terms and the ticked patterns are substituted, and a
+ * placeholder the model rewrote beyond recognition is stored as it came back.
+ *
+ * `head` is the budget cut these prompts already made (the first N
+ * characters of a note list, a message, a title) — moved, when the call is
+ * masked, so that it never falls inside a value that would be substituted and
+ * leaves half of it readable.
+ */
+function maskedCall(config, { local }) {
+  const masker = maskerForSend(config, { local });
+  return {
+    leaving: (text) => (masker ? masker.mask(text) : text),
+    restored: (text) => (masker ? masker.unmask(text) : text),
+    head: (text, max) => headWithin(masker, text, max),
+  };
+}
 
 /**
  * Auto memory extraction (opt-in): after a chat exchange, ask the model to
@@ -19,29 +43,30 @@ export async function autoExtractMemories({
   const { provider, cfg, model: effectiveModel } = target;
   providerId = target.providerId;
 
-  const existing = store.listMemories().slice(-30).map((m) => `- ${m.content}`).join('\n').slice(0, 3000) || '(none)';
+  const { leaving, restored, head } = maskedCall(config, { local: target.local });
+  const existing = head(store.listMemories().slice(-30).map((m) => `- ${m.content}`).join('\n'), 3000) || '(none)';
   const system =
     'You maintain the long-term memory of a personal AI. From the exchange, extract at most 3 NEW durable facts ' +
     'worth remembering about the user: stable preferences, identity, projects, decisions, or corrections. ' +
     'Ignore small talk, one-off questions, and anything already known. ' +
     'Output one fact per line, each starting with "- ". If there is nothing durable, output exactly: NONE';
   const prompt =
-    `Already known:\n${existing}\n\nExchange:\nUser: ${userMessage.slice(0, 2000)}\n` +
-    `Assistant: ${assistantReply.slice(0, 1500)}\n\nNew durable facts:`;
+    `Already known:\n${existing}\n\nExchange:\nUser: ${head(userMessage, 2000)}\n` +
+    `Assistant: ${head(assistantReply, 1500)}\n\nNew durable facts:`;
 
   let out = '';
   const stream = provider.chatStream({
     cfg,
     model: effectiveModel,
-    system,
-    messages: [{ role: 'user', content: prompt }],
+    system: leaving(system),
+    messages: [{ role: 'user', content: leaving(prompt) }],
     maxTokens: 1024,
   });
   for await (const part of stream) {
     if (part.type === 'delta') out += part.text;
   }
 
-  const facts = parseFactLines(out, 3);
+  const facts = parseFactLines(restored(out), 3);
   const known = new Set(store.listMemories().map((m) => m.content.toLowerCase()));
   for (const fact of facts) {
     if (!known.has(fact.toLowerCase())) {
@@ -106,8 +131,9 @@ export async function distillConversationMemories({
   if (!provider.isConfigured(cfg)) {
     throw new Error(`Provider "${providerId}" is not configured; configure it in Settings or pass a different provider`);
   }
+  const local = isLocalProviderEndpoint(providerId, cfg);
   // Deliberate foreground operation → fail loudly, never silently downgrade.
-  if (config.memory?.extractLocalOnly && !isLocalProviderEndpoint(providerId, cfg)) {
+  if (config.memory?.extractLocalOnly && !local) {
     throw new Error(
       `memory.extractLocalOnly is enabled and provider "${providerId}" is not a local endpoint — ` +
         'distillation writes long-term memory and is restricted to models running on hardware you control. ' +
@@ -115,24 +141,25 @@ export async function distillConversationMemories({
     );
   }
 
-  const transcript = boundedTranscript(messages);
+  const { leaving, restored, head } = maskedCall(config, { local });
+  const transcript = boundedTranscript(messages, { cut: head });
   if (!transcript) return [];
 
-  const existing = store.listMemories().slice(-40).map((m) => `- ${m.content}`).join('\n').slice(0, 4000) || '(none)';
+  const existing = head(store.listMemories().slice(-40).map((m) => `- ${m.content}`).join('\n'), 4000) || '(none)';
   const system =
     'You maintain the long-term memory of a personal AI. The user imported this conversation from another AI platform. ' +
     'Extract at most 5 NEW durable facts about the user worth remembering permanently: stable preferences, identity, ' +
     'projects, decisions, or corrections. Ignore small talk, one-off questions, assistant knowledge, and anything ' +
     'already known. Output one fact per line, each starting with "- ". If there is nothing durable, output exactly: NONE';
-  const prompt = `Already known:\n${existing}\n\nImported conversation${conversation.title ? ` "${conversation.title.slice(0, 200)}"` : ''}:\n${transcript}\n\nNew durable facts:`;
+  const prompt = `Already known:\n${existing}\n\nImported conversation${conversation.title ? ` "${head(conversation.title, 200)}"` : ''}:\n${transcript}\n\nNew durable facts:`;
 
   const effectiveModel = model || (providerId === config.defaults.provider ? config.defaults.model : undefined);
   let out = '';
   const stream = provider.chatStream({
     cfg,
     model: effectiveModel,
-    system,
-    messages: [{ role: 'user', content: prompt }],
+    system: leaving(system),
+    messages: [{ role: 'user', content: leaving(prompt) }],
     maxTokens: 1024,
     signal,
   });
@@ -140,7 +167,7 @@ export async function distillConversationMemories({
     if (part.type === 'delta') out += part.text;
   }
 
-  const facts = parseFactLines(out, 5);
+  const facts = parseFactLines(restored(out), 5);
   const known = new Set(store.listMemories().map((m) => m.content.toLowerCase()));
   const added = [];
   for (const fact of facts) {
@@ -170,10 +197,10 @@ function parseFactLines(text, max) {
  * the head and tail (where identity and conclusions usually live) and noting
  * the elision instead of pretending the middle was read.
  */
-function boundedTranscript(messages, { maxChars = 9000 } = {}) {
+function boundedTranscript(messages, { maxChars = 9000, cut = (text, max) => text.slice(0, max) } = {}) {
   const lines = messages
     .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content.slice(0, 1200)}`);
+    .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${cut(m.content, 1200)}`);
   if (!lines.length) return '';
   const head = [];
   const tail = [];

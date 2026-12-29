@@ -1034,6 +1034,8 @@ async function sendMessage(overrideText) {
     if (reasoningChars > 0) metaBits.push('reasoning shown, not saved');
     // The receipt: present only when the provider was remote and something left.
     if (metadata?.outgoing) metaBits.push(`left the machine · ${formatBytes(metadata.outgoing.bytes)} → ${metadata.outgoing.host || 'remote host'}`);
+    // Masking (ADR-29): how many of the person's values left as placeholders. Said only when it happened.
+    if (metadata?.outgoing?.masked > 0) metaBits.push(`${countLabel(metadata.outgoing.masked, 'item')} masked`);
     if (streamError) metaBits.push('stream interrupted');
     pending.finish({ nextMeta: metaBits.join(' · '), nextSources: metadata?.sources || [], wasError: Boolean(streamError) });
     if (streamError) toast(streamError, { type: 'error', title: 'Response interrupted' });
@@ -1101,6 +1103,7 @@ function showOutgoingDialog(manifest) {
   if (dialog.open) return Promise.resolve(false);
   $('#outgoing-summary').textContent = summary;
   renderOutgoingParts(manifest.parts || {});
+  renderOutgoingMasked(manifest);
   const extraction = manifest.extraction;
   const extractionLine = $('#outgoing-extraction');
   extractionLine.hidden = !extraction;
@@ -1128,7 +1131,6 @@ function showOutgoingDialog(manifest) {
 function renderOutgoingParts(parts) {
   const host = $('#outgoing-parts');
   host.innerHTML = '';
-  const count = (n, noun) => `${Number(n).toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
   const system = String(parts.system || '');
   const memories = Array.isArray(parts.memories) ? parts.memories : [];
   const sources = Array.isArray(parts.sources) ? parts.sources : [];
@@ -1136,11 +1138,11 @@ function renderOutgoingParts(parts) {
   const message = String(parts.message || '');
   const documents = new Set(sources.map((source) => source.documentId)).size;
   const rows = [
-    ['System prompt', `${count(system.length, 'char')} · includes the notes and excerpts below`, system],
-    ['Memories', count(memories.length, 'note'), memories.map((memory) => `- ${memory.content}`).join('\n\n')],
-    ['Knowledge excerpts', `${count(sources.length, 'excerpt')} from ${count(documents, 'document')}`, sources.map((source, index) => `[${index + 1}] ${source.title || 'Document'}\n${source.excerpt || ''}`).join('\n\n')],
-    ['Prior messages', count(history.length, 'message'), history.map((turn) => `${turn.role}: ${turn.content}`).join('\n\n')],
-    ['Your message', count(message.length, 'char'), message],
+    ['System prompt', `${countLabel(system.length, 'char')} · includes the notes and excerpts below`, system],
+    ['Memories', countLabel(memories.length, 'note'), memories.map((memory) => `- ${memory.content}`).join('\n\n')],
+    ['Knowledge excerpts', `${countLabel(sources.length, 'excerpt')} from ${countLabel(documents, 'document')}`, sources.map((source, index) => `[${index + 1}] ${source.title || 'Document'}\n${source.excerpt || ''}`).join('\n\n')],
+    ['Prior messages', countLabel(history.length, 'message'), history.map((turn) => `${turn.role}: ${turn.content}`).join('\n\n')],
+    ['Your message', countLabel(message.length, 'char'), message],
   ];
   for (const [label, detail, text] of rows) {
     const part = document.createElement('details');
@@ -1157,6 +1159,47 @@ function renderOutgoingParts(parts) {
     body.textContent = text || '(nothing)';
     part.append(summary, body);
     host.appendChild(part);
+  }
+}
+
+function countLabel(n, noun) {
+  return `${Number(n).toLocaleString()} ${noun}${Number(n) === 1 ? '' : 's'}`;
+}
+
+/* Masking (ADR-29). The parts above already show the text as it will leave,
+   placeholders in place; this says how many values were substituted and, on
+   request, which placeholder stands for what. The values are shown here, in
+   the person's own browser, and nowhere else — the placeholders are what
+   leaves. With masking on and nothing matched the line still appears, so
+   "0 items masked" is said rather than left to be assumed. Text only. */
+function renderOutgoingMasked(manifest) {
+  const box = $('#outgoing-masked');
+  const masked = Array.isArray(manifest.masked) ? manifest.masked : [];
+  const values = new Map((Array.isArray(manifest.maskMap) ? manifest.maskMap : []).map((entry) => [entry.placeholder, entry.value]));
+  box.hidden = masked.length === 0 && !state.config?.privacy?.mask?.enabled;
+  box.open = false;
+  $('#outgoing-masked-summary').textContent = masked.length
+    ? `${countLabel(masked.length, 'item')} masked · the values stay on this machine`
+    : '0 items masked';
+  const list = $('#outgoing-masked-list');
+  list.innerHTML = '';
+  if (!masked.length) {
+    const none = document.createElement('li');
+    none.textContent = 'Nothing here matched your list or the ticked patterns, so this message leaves exactly as shown above.';
+    list.appendChild(none);
+    return;
+  }
+  for (const item of masked) {
+    const row = document.createElement('li');
+    const placeholder = document.createElement('code');
+    placeholder.textContent = item.placeholder;
+    const value = document.createElement('span');
+    value.textContent = values.has(item.placeholder) ? values.get(item.placeholder) : '(value not reported)';
+    const times = document.createElement('span');
+    times.className = 'outgoing-count';
+    times.textContent = `×${Number(item.occurrences) || 0}`;
+    row.append(placeholder, ' → ', value, times);
+    list.appendChild(row);
   }
 }
 
@@ -1588,6 +1631,10 @@ async function loadSettings() {
   $('#cfg-outgoing-preview').value = state.config.privacy?.outgoingPreview || 'ask';
   state.outgoingTrustedDraft = [...(state.config.privacy?.outgoingPreviewTrusted || [])];
   renderOutgoingTrusted();
+  const mask = state.config.privacy?.mask || {};
+  $('#cfg-mask-enabled').checked = Boolean(mask.enabled);
+  $('#cfg-mask-terms').value = (mask.terms || []).join('\n');
+  for (const box of $$('[data-mask-pattern]')) box.checked = (mask.patterns || []).includes(box.dataset.maskPattern);
   renderPersonaEditor();
   state.settingsLoaded = true;
   markSettingsDirty(false);
@@ -2535,7 +2582,7 @@ $('#settings-save').addEventListener('click', async () => {
     defaults: { provider: $('#cfg-default-provider').value, model: $('#cfg-default-model').value.trim() },
     embeddings: { provider: 'ollama', model: $('#cfg-embed-model').value.trim() },
     memory: { autoExtract: $('#cfg-auto-memory').checked, extractLocalOnly: $('#cfg-extract-local-only').checked, extractionModel: $('#cfg-extraction-model').value.trim() },
-    privacy: { outgoingPreview: $('#cfg-outgoing-preview').value, outgoingPreviewTrusted: state.outgoingTrustedDraft || [] },
+    privacy: { outgoingPreview: $('#cfg-outgoing-preview').value, outgoingPreviewTrusted: state.outgoingTrustedDraft || [], mask: maskSettingsFromForm() },
   };
   try {
     if (update.defaults.provider !== 'anthropic' && !update.defaults.model) {
@@ -2559,6 +2606,17 @@ $('#settings-save').addEventListener('click', async () => {
     button.textContent = 'Save changes';
   }
 });
+
+/* privacy.mask as the form has it: one term per line, blank lines dropped.
+   The server validates the rest (a one-character term is refused there, with
+   its position in the list, and nothing is saved). */
+function maskSettingsFromForm() {
+  return {
+    enabled: $('#cfg-mask-enabled').checked,
+    terms: $('#cfg-mask-terms').value.split('\n').map((line) => line.trim()).filter(Boolean),
+    patterns: $$('[data-mask-pattern]').filter((box) => box.checked).map((box) => box.dataset.maskPattern),
+  };
+}
 
 function renderPersonaEditor() {
   const host = $('#persona-editor');
