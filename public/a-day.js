@@ -51,7 +51,7 @@ once($('#s3-play'), async () => {
   out.replaceChildren();
   const chip = document.createElement('span');
   chip.className = 'toolchip';
-  chip.textContent = '⚒ sovereign · search_memory("demo scheduling")';
+  chip.textContent = '⚒ sovereign · list_memories()';
   out.appendChild(chip);
   await sleep(900);
   const bubble = document.createElement('div');

@@ -184,6 +184,32 @@ test('insights: subscription audit detects monthly cadence; renewals radar windo
   assert.equal(radar.undated, 1);
 });
 
+// Found by running the product on a real-shaped mailbox: a "subscription
+// receipt" email matches both signals and is stored as two records. Counted
+// as two sightings they put a zero-day gap between every month, the median
+// cadence fell to zero, and the audit reported nothing at all.
+test('insights: one email that is both a receipt and a subscription notice is one sighting', () => {
+  const now = new Date('2026-12-28T00:00:00.000Z');
+  const records = [];
+  for (let month = 1; month <= 12; month++) {
+    const at = `2026-${String(month).padStart(2, '0')}-09T09:00:00.000Z`;
+    for (const kind of ['receipt', 'subscription']) {
+      records.push({
+        kind, merchant: 'Adobe', sender: 'mail@adobe.example', amount: 59.99, currency: 'USD',
+        occurred_at: at, renews_at: null, confidence: 'high', subject: 'Your subscription receipt',
+        external_id: `adobe-${month}@fixture`,
+      });
+    }
+  }
+  const audit = subscriptionAudit(records, { now });
+  assert.equal(audit.recurring.length, 1, 'twelve monthly charges are a subscription');
+  assert.equal(audit.recurring[0].merchant, 'Adobe');
+  assert.equal(audit.recurring[0].cadence, 'monthly');
+  assert.equal(audit.recurring[0].occurrences, 12, 'twelve emails, not twenty-four records');
+  assert.equal(audit.recurring[0].confidence, 'high', 'the subscription signal survives the merge');
+  assert.equal(audit.estimatedMonthly, 59.99);
+});
+
 test('life records round-trip through export/import and reject unknown kinds', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-life-rt-'));
   const store = openDb(dir);

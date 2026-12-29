@@ -22,7 +22,13 @@ export function subscriptionAudit(records, { now = new Date() } = {}) {
   }
 
   const recurring = [];
-  for (const group of groups.values()) {
+  for (const records of groups.values()) {
+    // One email is one sighting. A subscription receipt matches both the
+    // receipt and the subscription signal and is stored as two records with
+    // the same date; counted separately they put a zero-day interval between
+    // every real one, the median cadence collapses, and a merchant billed
+    // twelve months running vanishes from the audit.
+    const group = collapseSightings(records);
     if (group.length < 2) continue;
     const sorted = [...group].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
     const intervals = [];
@@ -76,6 +82,27 @@ export function upcomingRenewals(records, { now = new Date(), withinDays = 90 } 
     }));
   const undated = records.filter((record) => record.kind === 'renewal' && !record.renews_at).length;
   return { upcoming, undated };
+}
+
+/**
+ * Merge the records that came from one message (same external id, or failing
+ * that the same instant) into one sighting: a subscription if any of them
+ * was, with the first amount and currency that are known.
+ */
+function collapseSightings(records) {
+  const sightings = new Map();
+  for (const record of records) {
+    const key = record.external_id ?? record.occurred_at;
+    const seen = sightings.get(key);
+    if (!seen) {
+      sightings.set(key, { ...record });
+      continue;
+    }
+    if (record.kind === 'subscription') seen.kind = 'subscription';
+    if (!Number.isFinite(seen.amount) && Number.isFinite(record.amount)) seen.amount = record.amount;
+    if (!seen.currency && record.currency) seen.currency = record.currency;
+  }
+  return [...sightings.values()];
 }
 
 function median(values) {
