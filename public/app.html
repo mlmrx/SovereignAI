@@ -817,6 +817,21 @@
                 <div id="cfg-outgoing-trusted" class="trusted-list" aria-live="polite"></div>
               </div>
             </div>
+            <div class="settings-card option-card" id="mask-settings">
+              <div class="mask-head">
+                <div><strong id="mask-heading">Mask private terms</strong><p class="field-note" id="mask-what">Before a message goes to a remote provider, every term on this list and every match of a ticked pattern is replaced with a placeholder such as [[TERM_1]], and the placeholders in the answer are turned back into your words on this machine.</p></div>
+                <label class="switch"><input type="checkbox" id="cfg-mask-enabled" aria-labelledby="mask-heading" aria-describedby="mask-what mask-limit" /><span></span><em>On</em></label>
+              </div>
+              <label>Terms to mask, one per line<textarea id="cfg-mask-terms" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="A name&#10;A street address&#10;A project name"></textarea></label>
+              <fieldset class="mask-patterns">
+                <legend>Also mask anything that matches</legend>
+                <label class="check-row"><input type="checkbox" id="cfg-mask-email" data-mask-pattern="email" /><span><strong>Email addresses</strong></span></label>
+                <label class="check-row"><input type="checkbox" id="cfg-mask-card" data-mask-pattern="card" /><span><strong>Card numbers</strong><small>13 to 19 digits that pass the card checksum (Luhn).</small></span></label>
+                <label class="check-row"><input type="checkbox" id="cfg-mask-iban" data-mask-pattern="iban" /><span><strong>IBANs</strong><small>Only those that pass the IBAN checksum (mod-97).</small></span></label>
+                <label class="check-row"><input type="checkbox" id="cfg-mask-phone" data-mask-pattern="phone" /><span><strong>Phone numbers in international format</strong><small>Starting with + and a country code. A number written without + is not matched.</small></span></label>
+              </fieldset>
+              <p class="field-note" id="mask-limit">This is substitution of the listed terms and matched patterns only, not anonymisation: anything you have not listed still leaves as written, and the surrounding text can still identify a person.</p>
+            </div>
             <div class="settings-card data-card">
               <span class="data-icon"><svg class="icon"><use href="#i-download"/></svg></span>
               <div><strong>Portable workspace backup</strong><p>Export personas, conversations, memories, and document chunks to one readable JSON file. API keys are never included.</p></div>
@@ -1035,6 +1050,10 @@
       <h2 id="outgoing-title">What leaves your machine</h2>
       <p id="outgoing-summary" class="outgoing-summary"></p>
       <div id="outgoing-parts" class="outgoing-parts"></div>
+      <details id="outgoing-masked" class="outgoing-masked" hidden>
+        <summary id="outgoing-masked-summary"></summary>
+        <ul id="outgoing-masked-list" class="outgoing-masked-list"></ul>
+      </details>
       <p id="outgoing-extraction" class="outgoing-extraction" hidden></p>
       <label class="check-row outgoing-trust-row"><input type="checkbox" id="outgoing-trust" /><span><strong id="outgoing-trust-label">Don't ask again for this provider</strong><small>Revoke it any time under Settings → Data &amp; privacy.</small></span></label>
       <div class="dialog-actions"><button id="outgoing-cancel" class="btn ghost" value="cancel" type="submit">Cancel — nothing leaves</button><button id="outgoing-send" class="btn primary" value="send" type="submit">Send</button></div>

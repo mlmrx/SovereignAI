@@ -132,7 +132,7 @@
       defaults: { provider: 'ollama', model: 'gemma4:e4b' },
       embeddings: { provider: 'ollama', model: 'nomic-embed-text' },
       memory: { autoExtract: true, extractLocalOnly: true, extractionModel: 'gemma4:e4b', minImportance: 3, keepSuperseded: true },
-      privacy: { outgoingPreview: 'ask', outgoingPreviewTrusted: [] },
+      privacy: { outgoingPreview: 'ask', outgoingPreviewTrusted: [], mask: { enabled: false, terms: [], patterns: [] } },
       ledger: { enabled: true },
       training: { enabled: false, baseUrl: 'http://127.0.0.1:7331', authToken: '', allowRemote: false, allowInsecurePrivateNetwork: false },
       limits: { historyChars: 24_000, ragChunks: 6, maxTokens: 32_000, contextTokens: 0 },
@@ -410,6 +410,9 @@
       },
       totals: { chars, bytes: new TextEncoder().encode(JSON.stringify(context)).length, approxTokens: Math.ceil(chars / 4), messages: context.length },
       extraction: { provider: 'ollama', model: 'gemma4:e4b', local: true },
+      // Masking is off in the demo and the provider is local: nothing is substituted.
+      masked: [],
+      maskMap: [],
     };
   }
 

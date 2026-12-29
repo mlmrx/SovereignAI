@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { deepMerge, ssrfBlockedReason } from './util.js';
+import { MASK_PATTERNS } from './privacy/mask.js';
 
 export const VERSION = '0.6.0';
 
@@ -19,6 +20,11 @@ const KEYLESS_PROVIDER_IDS = new Set(['ollama']);
 // The customs declaration (ADR-26): 'ask' shows exactly what would leave
 // before every send to a remote provider; 'off' sends without showing.
 const OUTGOING_PREVIEW_MODES = ['ask', 'off'];
+// Masking before a remote send (ADR-29): the list is the person's own and is
+// bounded so one request never compiles an unbounded matcher.
+const MASK_MAX_TERMS = 500;
+const MASK_TERM_MIN_CHARS = 2;
+const MASK_TERM_MAX_CHARS = 200;
 const TOP_LEVEL_KEYS = new Set([
   'name',
   'host',
@@ -64,7 +70,11 @@ export const DEFAULT_CONFIG = {
   // 'ask', the web UI shows the exact outgoing context before any send to a
   // remote provider, except providers the user listed in outgoingPreviewTrusted
   // ("don't ask again"). Local endpoints never ask — nothing leaves.
-  privacy: { outgoingPreview: 'ask', outgoingPreviewTrusted: [] },
+  // mask: before a remote send, the listed terms and the matches of the listed
+  // patterns (email, card, iban, phone) are replaced with placeholders and put
+  // back locally in the answer. Substitution of what is listed, not
+  // anonymisation. The terms are kept here in plain text, in this file only.
+  privacy: { outgoingPreview: 'ask', outgoingPreviewTrusted: [], mask: { enabled: false, terms: [], patterns: [] } },
   // The activity ledger (ADR-30): an append-only, hash-chained record of acts
   // (remote sends, strikes, imports, exports, setting changes), never content.
   // With enabled false nothing is appended; what was already recorded stays.
@@ -172,7 +182,12 @@ function applyEnvOverrides(config, env) {
   }
 }
 
-/** Copy of the config safe to send to the browser — API keys are masked. */
+/**
+ * Copy of the config safe to send to the browser — API keys are masked.
+ * `privacy.mask.terms` is returned as it is: the list is the person's own
+ * data, the Settings screen has to show it to be editable, and it is not a
+ * credential. It must never be written to a log.
+ */
 export function redactConfig(config) {
   const clone = structuredClone(config);
   for (const provider of Object.values(clone.providers)) {
@@ -389,7 +404,7 @@ function normalizeMemory(value) {
 
 function normalizePrivacy(value) {
   assertPlainObject(value, 'privacy');
-  assertKnownKeys(value, new Set(['outgoingPreview', 'outgoingPreviewTrusted']), 'privacy');
+  assertKnownKeys(value, new Set(['outgoingPreview', 'outgoingPreviewTrusted', 'mask']), 'privacy');
   const mode = value.outgoingPreview === undefined
     ? 'ask'
     : stringValue(value.outgoingPreview, 'privacy.outgoingPreview', { min: 1, max: 20, trim: true });
@@ -400,7 +415,52 @@ function normalizePrivacy(value) {
   if (!Array.isArray(trusted)) fail('privacy.outgoingPreviewTrusted must be an array of provider ids');
   // Only known provider ids can be trusted; a typo must fail, not silently gate nothing.
   const ids = trusted.map((entry, index) => providerId(entry, `privacy.outgoingPreviewTrusted[${index}]`));
-  return { outgoingPreview: mode, outgoingPreviewTrusted: [...new Set(ids)] };
+  return { outgoingPreview: mode, outgoingPreviewTrusted: [...new Set(ids)], mask: normalizeMask(value.mask) };
+}
+
+// A config file written before masking existed has no `mask`: it loads as off.
+// Error messages name a term by its position, never by its text — the list is
+// private and a message can end up in a terminal or a bug report.
+function normalizeMask(value) {
+  if (value === undefined) return { enabled: false, terms: [], patterns: [] };
+  assertPlainObject(value, 'privacy.mask');
+  assertKnownKeys(value, new Set(['enabled', 'terms', 'patterns']), 'privacy.mask');
+  const enabled = value.enabled === undefined ? false : booleanValue(value.enabled, 'privacy.mask.enabled');
+
+  const rawTerms = value.terms === undefined ? [] : value.terms;
+  if (!Array.isArray(rawTerms)) fail('privacy.mask.terms must be an array of strings, one term to mask in each');
+  if (rawTerms.length > MASK_MAX_TERMS) fail(`privacy.mask.terms allows at most ${MASK_MAX_TERMS} terms; this list has ${rawTerms.length}`);
+  const seen = new Set();
+  const terms = [];
+  rawTerms.forEach((entry, index) => {
+    const label = `privacy.mask.terms[${index}]`;
+    if (typeof entry !== 'string') fail(`${label} must be a string`);
+    const term = entry.trim();
+    const chars = [...term].length;
+    if (chars < MASK_TERM_MIN_CHARS) {
+      // One character would be replaced wherever it stands alone, which
+      // mangles the text and hides nothing; an empty line is the same mistake.
+      fail(`${label} is too short: a term to mask needs at least ${MASK_TERM_MIN_CHARS} characters. Remove it or write the whole word`);
+    }
+    if (chars > MASK_TERM_MAX_CHARS) fail(`${label} is too long: a term to mask may be at most ${MASK_TERM_MAX_CHARS} characters`);
+    if (/[\r\n\0]/.test(term)) fail(`${label} must be a single line; put each term in its own entry`);
+    // Matching ignores case, so two spellings of one term are one term.
+    const folded = term.toLowerCase();
+    if (seen.has(folded)) return;
+    seen.add(folded);
+    terms.push(term);
+  });
+
+  const rawPatterns = value.patterns === undefined ? [] : value.patterns;
+  if (!Array.isArray(rawPatterns)) fail(`privacy.mask.patterns must be an array with any of: ${MASK_PATTERNS.join(', ')}`);
+  const patterns = rawPatterns.map((entry, index) => {
+    // A typo must fail, not silently mask nothing.
+    if (typeof entry !== 'string' || !MASK_PATTERNS.includes(entry)) {
+      fail(`privacy.mask.patterns[${index}] must be one of: ${MASK_PATTERNS.join(', ')}`);
+    }
+    return entry;
+  });
+  return { enabled, terms, patterns: MASK_PATTERNS.filter((name) => patterns.includes(name)) };
 }
 
 function normalizeLedger(value) {

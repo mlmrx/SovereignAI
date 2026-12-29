@@ -3,6 +3,7 @@ import { assembleChatRequest } from '../chat.js';
 import { getProvider, isLocalProviderEndpoint, providerEndpointHost } from '../providers/index.js';
 import { DEFAULT_ANTHROPIC_MODEL } from '../providers/anthropic.js';
 import { redactApiKeys } from '../util.js';
+import { maskerForSend } from '../privacy/mask.js';
 import { checkAnswer } from './checks.js';
 
 export const MAX_RUNS = 5;
@@ -148,10 +149,14 @@ async function assembleCases({ store, config, suite, plan }) {
   const assembled = [];
   for (const testCase of suite.cases) {
     if (testCase.context === 'none') {
+      // Masked like any other remote send (ADR-29); null for a local engine.
+      const masker = maskerForSend(config, { local: plan.local });
+      const leaving = (text) => (masker ? masker.mask(text) : text);
       assembled.push({
         testCase,
-        system: plan.persona.system_prompt,
-        messages: [{ role: 'user', content: testCase.ask }],
+        system: leaving(plan.persona.system_prompt),
+        messages: [{ role: 'user', content: leaving(testCase.ask) }],
+        masker,
         placed: { memories: 0, sources: 0 },
       });
       continue;
@@ -159,8 +164,11 @@ async function assembleCases({ store, config, suite, plan }) {
     const request = await assembleChatRequest({ store: workspace, config: assemblyConfig, personaId: plan.persona.id, message: testCase.ask });
     assembled.push({
       testCase,
-      system: request.system,
-      messages: request.messages,
+      // As a chat would send it: with placeholders in place when the engine
+      // is remote and masking is on.
+      system: request.outgoing.system,
+      messages: request.outgoing.messages,
+      masker: request.masker,
       placed: { memories: request.memories.length, sources: request.sources.length },
     });
   }
@@ -180,7 +188,7 @@ export async function runEval({ store, config, suite, plan, onProgress = () => {
   const results = [];
   for (const model of plan.models) {
     const caseResults = [];
-    for (const [caseIndex, { testCase, system, messages, placed }] of cases.entries()) {
+    for (const [caseIndex, { testCase, system, messages, masker, placed }] of cases.entries()) {
       const runs = [];
       for (let run = 1; run <= plan.runs; run++) {
         let reply;
@@ -193,6 +201,8 @@ export async function runEval({ store, config, suite, plan, onProgress = () => {
             { cause: err }
           );
         }
+        // Checked as the person would read it: placeholders turned back into their words.
+        if (masker) reply.answer = masker.unmask(reply.answer);
         const verdict = checkAnswer(reply.answer, testCase.expect);
         runs.push({ ...verdict, ...reply });
         onProgress({ model, caseId: testCase.id, caseIndex, caseCount: cases.length, run, runs: plan.runs, passed: verdict.passed });

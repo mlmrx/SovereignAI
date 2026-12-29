@@ -1,5 +1,6 @@
 import { getProvider, isLocalProviderEndpoint, providerEndpointHost } from './providers/index.js';
 import { appendLedger } from './ledger.js';
+import { headWithin, maskerForSend } from './privacy/mask.js';
 
 /**
  * Memory that keeps time (ADR-28): the write path is extract, then reconcile.
@@ -108,6 +109,29 @@ const DECISIONS_AS_JSON =
   'Answer with JSON only, in this shape: {"decisions": [{"fact": <new fact number>, "action": "add" | "none" | "replace", ' +
   '"target": <existing memory number, only for replace>}]}.';
 
+/*
+ * Masking (ADR-29) for the calls that WRITE memory. When the model that would
+ * write is on a remote endpoint and `privacy.mask` is on, the instruction and
+ * the prompt (the known notes and the exchange) leave with placeholders, and
+ * what the model returns is restored on this machine before a single fact is
+ * parsed, compared or stored. A local endpoint is not touched. Same limits as
+ * chat: only the listed terms and the ticked patterns are substituted, and a
+ * placeholder the model rewrote beyond recognition is stored as it came back.
+ *
+ * `head` is the budget cut these prompts already made (the first N
+ * characters of a note list, a message, a title) — moved, when the call is
+ * masked, so that it never falls inside a value that would be substituted and
+ * leaves half of it readable.
+ */
+function maskedCall(config, { local }) {
+  const masker = maskerForSend(config, { local });
+  return {
+    leaving: (text) => (masker ? masker.mask(text) : text),
+    restored: (text) => (masker ? masker.unmask(text) : text),
+    head: (text, max) => headWithin(masker, text, max),
+  };
+}
+
 /**
  * Auto memory extraction (opt-in): after a chat exchange, ask the model to
  * distill durable facts about the user and store them as memory notes.
@@ -125,20 +149,22 @@ export async function autoExtractMemories({
   const target = extractionTarget(config, { providerId, model });
   if (!target) return;
 
+  const mask = maskedCall(config, { local: target.local });
   const system =
     'You maintain the long-term memory of a personal AI. From the exchange, extract at most 3 NEW durable facts ' +
     'worth remembering about the user: stable preferences, identity, projects, decisions, or corrections. ' +
     'Ignore small talk, one-off questions, and anything already known.\n' +
     FACT_RULES;
-  const known = knownBlock(store, { items: 30, maxChars: 3000 });
+  const known = knownBlock(store, { items: 30, maxChars: 3000, head: mask.head });
   const prompt =
-    `Already known:\n${known.text}\n\nExchange:\nUser: ${userMessage.slice(0, 2000)}\n` +
-    `Assistant: ${assistantReply.slice(0, 1500)}\n\nNew durable facts:`;
+    `Already known:\n${known.text}\n\nExchange:\nUser: ${mask.head(userMessage, 2000)}\n` +
+    `Assistant: ${mask.head(assistantReply, 1500)}\n\nNew durable facts:`;
 
   await extractAndReconcile({
     store,
     config,
     writer: target,
+    mask,
     system,
     prompt,
     knownIds: known.ids,
@@ -201,8 +227,9 @@ export async function distillConversationMemories({
   if (!provider.isConfigured(cfg)) {
     throw new Error(`Provider "${providerId}" is not configured; configure it in Settings or pass a different provider`);
   }
+  const local = isLocalProviderEndpoint(providerId, cfg);
   // Deliberate foreground operation → fail loudly, never silently downgrade.
-  if (config.memory?.extractLocalOnly && !isLocalProviderEndpoint(providerId, cfg)) {
+  if (config.memory?.extractLocalOnly && !local) {
     throw new Error(
       `memory.extractLocalOnly is enabled and provider "${providerId}" is not a local endpoint — ` +
         'distillation writes long-term memory and is restricted to models running on hardware you control. ' +
@@ -210,7 +237,8 @@ export async function distillConversationMemories({
     );
   }
 
-  const transcript = boundedTranscript(messages);
+  const mask = maskedCall(config, { local });
+  const transcript = boundedTranscript(messages, { cut: mask.head });
   if (!transcript) return [];
 
   const system =
@@ -219,14 +247,15 @@ export async function distillConversationMemories({
     'projects, decisions, or corrections. Ignore small talk, one-off questions, assistant knowledge, and anything ' +
     'already known.\n' +
     FACT_RULES;
-  const known = knownBlock(store, { items: 40, maxChars: 4000 });
-  const prompt = `Already known:\n${known.text}\n\nImported conversation${conversation.title ? ` "${conversation.title.slice(0, 200)}"` : ''}:\n${transcript}\n\nNew durable facts:`;
+  const known = knownBlock(store, { items: 40, maxChars: 4000, head: mask.head });
+  const prompt = `Already known:\n${known.text}\n\nImported conversation${conversation.title ? ` "${mask.head(conversation.title, 200)}"` : ''}:\n${transcript}\n\nNew durable facts:`;
 
   const effectiveModel = model || (providerId === config.defaults.provider ? config.defaults.model : undefined);
   return extractAndReconcile({
     store,
     config,
     writer: { providerId, provider, cfg, model: effectiveModel },
+    mask,
     system,
     prompt,
     knownIds: known.ids,
@@ -245,11 +274,12 @@ export async function distillConversationMemories({
  * and every write lands in one transaction: a provider failure half-way
  * leaves memory exactly as it was. Returns the facts that were added.
  */
-async function extractAndReconcile({ store, config, writer, system, prompt, knownIds = [], maxFacts, origin, sourceConversationId, live, saidAt, signal }) {
+async function extractAndReconcile({ store, config, writer, mask, system, prompt, knownIds = [], maxFacts, origin, sourceConversationId, live, saidAt, signal }) {
   const structured = writer.provider.id === 'ollama';
   // What every model call on this path shares: the configured context window,
-  // and where to write the ledger line when the writer is not on this machine.
-  const call = { store, conversationId: sourceConversationId, contextTokens: config.limits?.contextTokens, signal };
+  // the masker (ADR-29; a no-op for a local writer), and where to write the
+  // ledger line when the writer is not on this machine.
+  const call = { store, mask, conversationId: sourceConversationId, contextTokens: config.limits?.contextTokens, signal };
   const answer = await complete(writer, {
     ...call,
     system: `${system}${structured ? FACTS_AS_JSON : FACTS_AS_LINES}`,
@@ -260,7 +290,10 @@ async function extractAndReconcile({ store, config, writer, system, prompt, know
   });
 
   const minImportance = config.memory?.minImportance ?? DEFAULT_MIN_IMPORTANCE;
+  // The writer answered in placeholders. Each fact is restored after parsing,
+  // not before: a restored value holding a quote would break the JSON.
   const proposed = parseFacts(answer, { structured })
+    .map((candidate) => ({ ...candidate, fact: mask.restored(candidate.fact) }))
     .filter((candidate) => standsAlone(candidate.fact))
     // An unrated fact (importance null) is kept: no rating is not a low rating.
     .filter((candidate) => candidate.importance === null || candidate.importance >= minImportance)
@@ -346,18 +379,21 @@ function statedAt(store, memory) {
   return memory.created_at;
 }
 
-async function complete(writer, { system, prompt, format, signal, contextTokens, store, conversationId, memoryIds = [] }) {
+async function complete(writer, { system, prompt, format, signal, contextTokens, store, mask, conversationId, memoryIds = [] }) {
+  // As it leaves: placeholders in place when the writer is remote and masking
+  // is on. The ledger line and the request are built from the same text.
+  const sent = { system: mask.leaving(system), prompt: mask.leaving(prompt) };
   // Recorded as the request is handed to the provider, like a chat send: a
   // call that then fails to connect is still on record as sent.
   if (store && !isLocalProviderEndpoint(writer.providerId, writer.cfg)) {
-    recordRemoteExtract(store, { providerId: writer.providerId, cfg: writer.cfg, model: writer.model, system, prompt, conversationId, memoryIds });
+    recordRemoteExtract(store, { providerId: writer.providerId, cfg: writer.cfg, model: writer.model, ...sent, conversationId, memoryIds });
   }
   let out = '';
   const stream = writer.provider.chatStream({
     cfg: writer.cfg,
     model: writer.model,
-    system,
-    messages: [{ role: 'user', content: prompt }],
+    system: sent.system,
+    messages: [{ role: 'user', content: sent.prompt }],
     maxTokens: 1024,
     contextTokens,
     signal,
@@ -378,7 +414,7 @@ async function complete(writer, { system, prompt, format, signal, contextTokens,
  * for a remote extraction: a memory shown to a remote model as context has
  * been sent to that host, whichever feature sent it.
  */
-function knownBlock(store, { items, maxChars }) {
+function knownBlock(store, { items, maxChars, head }) {
   const memories = store.listActiveMemories({ limit: items });
   const ids = [];
   let offset = 0;
@@ -388,7 +424,8 @@ function knownBlock(store, { items, maxChars }) {
     ids.push(memory.id);
     offset += memory.content.length + 3;
   }
-  return { text: memories.map((m) => `- ${m.content}`).join('\n').slice(0, maxChars) || '(none)', ids };
+  // `head` is the budget cut, moved off a value the masker would substitute.
+  return { text: head(memories.map((m) => `- ${m.content}`).join('\n'), maxChars) || '(none)', ids };
 }
 
 /**
@@ -577,7 +614,7 @@ function neighboursOf(candidate, active) {
 async function reconcile(writer, contested, { structured, call }) {
   const prompt = contested
     .map((candidate, index) => {
-      const existing = candidate.neighbours.map((memory, n) => `${n + 1}. ${oneLine(memory.content)}`).join('\n');
+      const existing = candidate.neighbours.map((memory, n) => `${n + 1}. ${oneLine(memory.content, call.mask.head)}`).join('\n');
       return `New fact ${index + 1}: ${candidate.fact}\nExisting memories for new fact ${index + 1}:\n${existing}`;
     })
     .join('\n\n');
@@ -641,8 +678,8 @@ function parseDecisionLines(text) {
   return decisions;
 }
 
-function oneLine(text) {
-  return String(text).replace(/\s+/g, ' ').trim().slice(0, FACT_MAX_CHARS);
+function oneLine(text, head = (value, max) => value.slice(0, max)) {
+  return head(String(text).replace(/\s+/g, ' ').trim(), FACT_MAX_CHARS);
 }
 
 function isObject(value) {
@@ -654,10 +691,10 @@ function isObject(value) {
  * the head and tail (where identity and conclusions usually live) and noting
  * the elision instead of pretending the middle was read.
  */
-function boundedTranscript(messages, { maxChars = 9000 } = {}) {
+function boundedTranscript(messages, { maxChars = 9000, cut = (text, max) => text.slice(0, max) } = {}) {
   const lines = messages
     .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content.slice(0, 1200)}`);
+    .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${cut(m.content, 1200)}`);
   if (!lines.length) return '';
   const head = [];
   const tail = [];
