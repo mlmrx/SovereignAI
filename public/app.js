@@ -1588,8 +1588,28 @@ function editMemory(card) {
   });
 }
 
+/* "twice", not "2 times": the strike dialog and the ledger are read by a person. */
+function timesInWords(times) {
+  return times === 1 ? 'once' : times === 2 ? 'twice' : `${times} times`;
+}
+
+function hostsInWords(sentTo) {
+  const parts = sentTo.map((entry) => `${entry.host} ${timesInWords(entry.times)}`);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+}
+
 async function deleteMemory(id) {
-  const confirmed = await confirmAction({ title: 'Forget this memory?', message: 'It will no longer be included in future conversations.', action: 'Forget memory' });
+  // Where this memory has already been sent, as far as the ledger recorded.
+  // If the trail cannot be read the strike is still offered, in the words it
+  // always had: they promise nothing about what has left.
+  let sentTo = [];
+  try {
+    sentTo = (await api.get(`/api/memories/${encodeURIComponent(id)}/trail`)).sentTo ?? [];
+  } catch { /* the ledger is unavailable; the strike is not */ }
+  const message = sentTo.length
+    ? `This memory was sent to ${hostsInWords(sentTo)}. Striking it removes it here and it will no longer be included in future conversations, but it cannot recall what a provider already received.`
+    : 'It will no longer be included in future conversations.';
+  const confirmed = await confirmAction({ title: 'Forget this memory?', message, action: 'Forget memory' });
   if (!confirmed) return;
   try {
     await api.send('DELETE', `/api/memories/${encodeURIComponent(id)}`);
@@ -2844,7 +2864,100 @@ async function loadMind() {
   renderMindImports(mind.imports);
   $('#mind-doc-count').textContent = mind.documents.count;
   $('#mind-doc-embedded').textContent = mind.documents.embedded;
+  // Its own request: a ledger that cannot be read must not blank the Mind view.
+  loadActivityLedger().catch((error) => {
+    $('#mind-activity-head').textContent = `The ledger could not be read: ${error.message}`;
+    $('#mind-activity-list').replaceChildren();
+  });
 }
+
+/* Activity ledger (ADR-30): acts in plain words, never content. */
+async function loadActivityLedger() {
+  const ledger = await api.get('/api/ledger?limit=10');
+  const count = ledger.head.seq;
+  const head = count
+    ? `${count} entr${count === 1 ? 'y' : 'ies'} · head ${ledger.head.hash.slice(0, 12)}`
+    : 'Nothing recorded yet.';
+  $('#mind-activity-head').textContent = ledger.enabled
+    ? head
+    : `The ledger is off (ledger.enabled is false in sovereign.config.json): nothing new is being recorded. ${head}`;
+  const host = $('#mind-activity-list');
+  if (!ledger.entries.length) {
+    host.innerHTML = '<li class="panel-empty">No acts recorded yet. Remote sends, strikes, imports, exports, and setting changes will appear here.</li>';
+    return;
+  }
+  host.innerHTML = ledger.entries
+    .map((entry) => `<li class="mind-ledger-item">
+        <span class="mind-ledger-content">${escapeHtml(ledgerSentence(entry))}</span>
+        <span class="mind-ledger-receipt">#${Number(entry.seq)} · ${escapeHtml(String(entry.hash).slice(0, 12))} · ${formatDate(entry.at, { relative: true })}</span>
+      </li>`)
+    .join('');
+}
+
+function countOf(list, singular, plural = `${singular}s`) {
+  const count = Array.isArray(list) ? list.length : 0;
+  return count ? `${count} ${count === 1 ? singular : plural}` : '';
+}
+
+function bytesInWords(bytes) {
+  const value = Number(bytes) || 0;
+  return value < 1024 ? `${value} byte${value === 1 ? '' : 's'}` : formatBytes(value);
+}
+
+/* One ledger entry as a sentence. Everything in it comes from the entry:
+   ids are counted, never shown, and there is no content to show. */
+function ledgerSentence(entry) {
+  const data = entry.data ?? {};
+  const host = data.host || 'an unnamed host';
+  switch (entry.kind) {
+    case 'remote.send': {
+      const documents = countOf(data.documentIds, 'document');
+      const carried = [countOf(data.memoryIds, 'memory', 'memories'), documents && `excerpts from ${documents}`].filter(Boolean);
+      return `Sent ${bytesInWords(data.bytes)} to ${host}${carried.length ? `, with ${carried.join(' and ')}` : ''}`;
+    }
+    case 'remote.extract': {
+      const known = countOf(data.memoryIds, 'earlier memory', 'earlier memories');
+      return `Sent ${bytesInWords(data.bytes)} to ${host} to write memory${known ? `, with ${known}` : ''}`;
+    }
+    case 'memory.add':
+      if (data.origin === 'extracted') return `A memory was learned from a chat${data.authorProvider ? `, written by ${data.authorProvider}/${data.authorModel || 'default model'}` : ''}`;
+      if (data.origin === 'distilled') return `A memory was distilled from imported history${data.authorProvider ? `, written by ${data.authorProvider}/${data.authorModel || 'default model'}` : ''}`;
+      return 'Added a memory by hand';
+    case 'memory.edit': return 'Edited a memory';
+    case 'memory.strike':
+      return Array.isArray(data.sentTo) && data.sentTo.length
+        ? `Struck a memory that had been sent to ${hostsInWords(data.sentTo)}`
+        : 'Struck a memory with no recorded send';
+    case 'document.add': return `Added a document (${Number(data.chunks) || 0} chunk${Number(data.chunks) === 1 ? '' : 's'})`;
+    case 'document.delete': return 'Deleted a document';
+    case 'conversation.delete': return 'Deleted a conversation';
+    case 'chat.import': return `Imported ${Number(data.conversations) || 0} conversation${Number(data.conversations) === 1 ? '' : 's'} from ${data.platform || 'another platform'}`;
+    case 'export': return `Exported the workspace (${data.encrypted ? 'encrypted' : 'not encrypted'}), archive ${String(data.digest ?? '').slice(0, 12)}`;
+    case 'import': return `Imported an archive${data.digest ? ` ${String(data.digest).slice(0, 12)}` : ''}`;
+    case 'config.change': return `Changed settings: ${Array.isArray(data.keys) ? data.keys.join(', ') : ''}`;
+    case 'ledger.checkpoint': return `Signed a checkpoint of entry #${Number(data.seq) || 0}`;
+    default: return String(entry.kind);
+  }
+}
+
+$('#mind-activity-verify').addEventListener('click', async () => {
+  const button = $('#mind-activity-verify');
+  const result = $('#mind-activity-result');
+  button.disabled = true;
+  try {
+    const verdict = await api.get('/api/ledger/verify');
+    result.classList.toggle('broken', !verdict.ok);
+    result.textContent = verdict.ok
+      ? `Verified: ${verdict.entries} entr${verdict.entries === 1 ? 'y' : 'ies'}, each following from the one before, up to head ${verdict.head.hash.slice(0, 12)}. That is agreement with itself; a checkpoint kept elsewhere is what makes it more.`
+      : `Broken at entry #${verdict.brokenAt}: ${verdict.reason}.`;
+  } catch (error) {
+    result.classList.add('broken');
+    result.textContent = `Verification could not run: ${error.message}`;
+  } finally {
+    result.hidden = false;
+    button.disabled = false;
+  }
+});
 
 /* One hex cell per memory (capped), colored by origin — data, not decoration. */
 function renderMindIgnition(memories) {

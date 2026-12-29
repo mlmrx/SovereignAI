@@ -29,6 +29,7 @@ const TOP_LEVEL_KEYS = new Set([
   'embeddings',
   'memory',
   'privacy',
+  'ledger',
   'training',
   'limits',
   'trustedExtensionOrigins',
@@ -60,6 +61,10 @@ export const DEFAULT_CONFIG = {
   // remote provider, except providers the user listed in outgoingPreviewTrusted
   // ("don't ask again"). Local endpoints never ask — nothing leaves.
   privacy: { outgoingPreview: 'ask', outgoingPreviewTrusted: [] },
+  // The activity ledger (ADR-30): an append-only, hash-chained record of acts
+  // (remote sends, strikes, imports, exports, setting changes), never content.
+  // With enabled false nothing is appended; what was already recorded stays.
+  ledger: { enabled: true },
   // Fine-tuning uses an optional user-operated HTTP trainer. Dataset content is
   // never sent there until a project snapshot is explicitly approved.
   training: {
@@ -291,6 +296,7 @@ export function normalizeConfig(value) {
     embeddings: normalizeEmbeddings(value.embeddings),
     memory: normalizeMemory(value.memory),
     privacy: normalizePrivacy(value.privacy),
+    ledger: normalizeLedger(value.ledger),
     training: normalizeTraining(value.training),
     limits: normalizeLimits(value.limits),
     trustedExtensionOrigins: normalizeTrustedExtensionOrigins(value.trustedExtensionOrigins),
@@ -387,6 +393,33 @@ function normalizePrivacy(value) {
   // Only known provider ids can be trusted; a typo must fail, not silently gate nothing.
   const ids = trusted.map((entry, index) => providerId(entry, `privacy.outgoingPreviewTrusted[${index}]`));
   return { outgoingPreview: mode, outgoingPreviewTrusted: [...new Set(ids)] };
+}
+
+function normalizeLedger(value) {
+  assertPlainObject(value, 'ledger');
+  assertKnownKeys(value, new Set(['enabled']), 'ledger');
+  return { enabled: booleanValue(value.enabled, 'ledger.enabled') };
+}
+
+/**
+ * Dotted names of the settings that differ between two normalized configs,
+ * for the ledger's `config.change` line. Names only: a value can be a key or
+ * a token, and the ledger never holds one. A list counts as one setting.
+ */
+export function changedConfigKeys(before, after, prefix = '') {
+  const keys = [];
+  for (const key of new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])) {
+    const left = before?.[key];
+    const right = after?.[key];
+    const name = prefix ? `${prefix}.${key}` : key;
+    if (isPlainObject(left) && isPlainObject(right)) keys.push(...changedConfigKeys(left, right, name));
+    else if (JSON.stringify(left) !== JSON.stringify(right)) keys.push(name);
+  }
+  return keys.sort();
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function normalizeTraining(value) {

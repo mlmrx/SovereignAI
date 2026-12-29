@@ -9,6 +9,7 @@ import {
   mergeConfigUpdate,
   withoutEnvironmentManagedFields,
   scrubPersistedEnvironmentSecrets,
+  changedConfigKeys,
   ConfigValidationError,
   VERSION,
 } from './config.js';
@@ -31,7 +32,8 @@ import { buildModelRecommendation } from './model-recommendation.js';
 import { shelfWithFit, sparseCandidates } from './model-shelf.js';
 import { createGpuProbe } from './hardware.js';
 import { ChatImportError, importChatExport, supportedPlatforms as supportedChatPlatforms } from './chat-import/index.js';
-import { buildExport, isEncryptedExport, verifyExportManifest } from './portability.js';
+import { buildExport, isEncryptedExport, recordExport, verifyExportManifest } from './portability.js';
+import { LEDGER_KINDS, appendLedger, ledgerHead, listLedger, memoryTrail, verifyLedger } from './ledger.js';
 import { buildPortfolio } from './portfolio.js';
 import { handleDistill } from './distill.js';
 import { subscriptionAudit, upcomingRenewals } from './life/insights.js';
@@ -71,6 +73,7 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
   // tests never shell out; the default is memoized and never throws.
   const probe = hardware?.detectGpu ?? createGpuProbe({ env });
   const store = openDb(path.join(rootDir, 'data'));
+  store.ledgerEnabled = config.ledger.enabled;
   seedPersonas(store);
   const startedAt = Date.now();
   // Emit HSTS only when the operator asserts the origin is served over HTTPS
@@ -140,6 +143,15 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
       const effective = loadConfig(rootDir, { env });
       for (const key of Object.keys(config)) delete config[key];
       Object.assign(config, effective);
+      // The ledger line names the settings that changed, never their values
+      // (ADR-30). Switching the ledger off is itself an act worth a line, so
+      // this one is written under whichever setting had it on. Only changes
+      // saved through this route are seen: an edit made to
+      // sovereign.config.json by hand, or by "sovereign start --lan", is not.
+      const changed = changedConfigKeys(persistedBase, merged);
+      store.ledgerEnabled = store.ledgerEnabled || config.ledger.enabled;
+      if (changed.length) appendLedger(store, 'config.change', { keys: changed });
+      store.ledgerEnabled = config.ledger.enabled;
       return redactConfig(config);
     } catch (err) {
       if (err instanceof ConfigValidationError) throw new HttpError(400, err.message);
@@ -1042,7 +1054,11 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
   });
 
   // ---- data portability ----
-  route('GET', '/api/export', async () => buildExport(store, VERSION));
+  route('GET', '/api/export', async () => {
+    const envelope = buildExport(store, VERSION);
+    recordExport(store, envelope, { encrypted: false });
+    return envelope;
+  });
   route('POST', '/api/import', async ({ body }) => {
     if (isEncryptedExport(body)) {
       throw new HttpError(400, 'This export is encrypted. Decrypt it with "sovereign import <file>" on the CLI — the API does not accept passphrases.');
@@ -1060,7 +1076,10 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
     }
     try {
       const replacePersonas = shouldReplaceSeedPersonas(store, body.data);
-      return { imported: store.importAll(body.data, { replacePersonas }), verification: verification.status };
+      return {
+        imported: store.importAll(body.data, { replacePersonas, digest: verification.digest }),
+        verification: verification.status,
+      };
     } catch (err) {
       if (err instanceof ImportValidationError) throw new HttpError(400, err.message);
       throw err;
@@ -1069,6 +1088,24 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
   // The seed crystal: distilled portable context (memories with provenance,
   // personas, knowledge inventory) as one pasteable markdown document.
   route('GET', '/api/portfolio', async () => buildPortfolio(store, config, VERSION));
+
+  // ---- the activity ledger (ADR-30): acts, never content ----
+  // The record is hash-chained; what that does and does not prove is stated
+  // in src/ledger.js and shown beside every result in the UI.
+  route('GET', '/api/ledger', async ({ query }) => {
+    if (query.kind !== undefined && !LEDGER_KINDS.has(query.kind)) {
+      throw new HttpError(400, `Unknown ledger kind "${query.kind}". Known kinds: ${[...LEDGER_KINDS].join(', ')}`);
+    }
+    return {
+      enabled: config.ledger.enabled,
+      head: ledgerHead(store),
+      entries: listLedger(store, { limit: ledgerLimit(query.limit), kind: query.kind }),
+    };
+  });
+  route('GET', '/api/ledger/verify', async () => verifyLedger(store));
+  // Where a memory has been sent, as far as the ledger recorded. Answers for
+  // a struck memory too: the id outlives the text.
+  route('GET', '/api/memories/:id/trail', async ({ params }) => memoryTrail(store, params.id));
 
   // Everything the Mind view (control room) shows in one call. Only facts the
   // server can actually know — no fabricated "connection status" for MCP or
@@ -1187,6 +1224,13 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
   });
 
   return { server, config, store };
+}
+
+/** `?limit=` for the ledger listing: 50 when absent, never more than 500. */
+function ledgerLimit(value) {
+  if (value === undefined || value === '') return 50;
+  if (!/^\d+$/.test(value) || Number(value) < 1) throw new HttpError(400, 'limit must be a whole number of at least 1');
+  return Math.min(Number(value), 500);
 }
 
 function normalizeTrainingProjectInput(value) {

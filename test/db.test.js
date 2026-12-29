@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { ImportValidationError, openDb } from '../src/db.js';
+import { verifyLedger } from '../src/ledger.js';
 
 function tempStore() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-test-'));
@@ -310,4 +312,40 @@ test('import rolls back earlier tables when SQLite rejects a later row', () => {
   assert.equal(target.listMemories().length, 0);
   source.close();
   target.close();
+});
+
+test('a database from before the activity ledger opens with its rows untouched and an empty, valid ledger', () => {
+  const { store, dir } = tempStore();
+  store.createPersona({ name: 'Kept', system_prompt: 'As it was' });
+  const memory = store.addMemory('Written before the ledger existed.');
+  const snapshot = (db) => ({
+    personas: db.prepare('SELECT * FROM personas').all(),
+    memories: db.prepare('SELECT * FROM memories').all(),
+  });
+  const before = snapshot(store.db);
+  store.close();
+
+  // Take the file back to the shape it had before this feature.
+  const ledgerObjects = "SELECT name FROM sqlite_master WHERE name LIKE 'ledger%' OR name LIKE 'idx_ledger%' ORDER BY name";
+  const raw = new DatabaseSync(path.join(dir, 'sovereign.db'));
+  raw.exec('DROP TABLE ledger; DROP TABLE ledger_imported;');
+  assert.deepEqual(raw.prepare(ledgerObjects).all(), [], 'the tables take their index and triggers with them');
+  raw.close();
+
+  const reopened = openDb(dir);
+  assert.deepEqual(snapshot(reopened.db), before);
+  assert.deepEqual(
+    reopened.db.prepare(ledgerObjects).all().map((row) => row.name),
+    ['idx_ledger_kind', 'ledger', 'ledger_imported', 'ledger_imported_no_delete', 'ledger_imported_no_update', 'ledger_no_delete', 'ledger_no_update']
+  );
+  assert.deepEqual(verifyLedger(reopened), { ok: true, entries: 0, head: { seq: 0, hash: '0'.repeat(64) } }, 'nothing is invented for the time before');
+
+  // The first act after the upgrade is entry 1, and a second open changes nothing.
+  reopened.deleteMemory(memory.id);
+  reopened.close();
+  const again = openDb(dir);
+  const entries = again.db.prepare('SELECT seq, kind, data FROM ledger').all().map((row) => ({ ...row }));
+  assert.deepEqual(entries, [{ seq: 1, kind: 'memory.strike', data: JSON.stringify({ id: memory.id, sentTo: [] }) }]);
+  assert.equal(verifyLedger(again).ok, true);
+  again.close();
 });

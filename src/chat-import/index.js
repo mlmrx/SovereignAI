@@ -9,6 +9,7 @@
  */
 
 import { readZipEntries } from '../ingest/zip.js';
+import { appendLedger } from '../ledger.js';
 import { ChatImportError } from './shared.js';
 import * as chatgpt from './chatgpt.js';
 import * as claude from './claude.js';
@@ -84,6 +85,11 @@ export function importChatExport(store, buffer, { platform, personaId = null } =
       store.importMessage({ conversation_id: record.id, role: message.role, content: message.content, created_at: message.createdAt });
     }
     importedConversationIds.push(record.id);
+  }
+  // One ledger line for the act (ADR-30): which platform, how many
+  // conversations. A re-run that imported nothing did nothing, and says nothing.
+  if (importedConversationIds.length) {
+    appendLedger(store, 'chat.import', { platform: detected, conversations: importedConversationIds.length });
   }
   return {
     platform: detected,

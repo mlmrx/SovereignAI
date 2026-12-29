@@ -2,6 +2,7 @@ import { getProvider, isLocalProviderEndpoint, providerEndpointHost } from './pr
 import { retrieve, formatContext } from './rag/retriever.js';
 import { autoExtractMemories, extractionTarget } from './memory-extract.js';
 import { HttpError } from './util.js';
+import { appendLedger } from './ledger.js';
 
 /**
  * Assemble one chat turn without touching the database: resolve the persona
@@ -162,6 +163,7 @@ export async function handleChat({ store, config, body, sse, signal }) {
   let reasoningChars = 0;
   let usage = {};
   let stopReason = 'end_turn';
+  if (!request.local) recordRemoteSend(store, request, conversation.id);
   try {
     const stream = provider.chatStream({
       cfg: providerCfg,
@@ -288,6 +290,31 @@ export function contextCut(request, usage) {
   const sentApprox = outgoingTotals(request).approxTokens;
   if (sentApprox <= 2000 || engineCounted >= sentApprox * 0.6) return null;
   return { sentApprox, engineCounted };
+}
+
+/**
+ * The ledger line for a turn that leaves the machine (ADR-30): which host,
+ * which model, how many bytes, and the ids of the memories and documents
+ * whose text rode along. Ids and sizes only; the text itself is never
+ * written. Recorded as the request is handed to the provider, never at
+ * preview time, so a declaration the person cancelled leaves no line. A
+ * request that then fails to connect is still on record as sent: the ledger
+ * cannot know how much of it arrived, and over-reporting is the safe side.
+ *
+ * A local model call is not recorded at all. A local send is nobody's
+ * business, and a ledger of every question asked of a local model would
+ * itself be a privacy liability.
+ */
+function recordRemoteSend(store, request, conversationId) {
+  appendLedger(store, 'remote.send', {
+    provider: request.provider.id,
+    host: request.endpointHost,
+    model: request.model || null,
+    bytes: outgoingTotals(request).bytes,
+    conversationId,
+    memoryIds: request.memories.map((memory) => memory.id),
+    documentIds: [...new Set(request.sources.map((source) => source.documentId))],
+  });
 }
 
 // The receipt carries the sizes, not the message count (that is the preview's).

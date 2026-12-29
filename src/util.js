@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
+import fs from 'node:fs';
 import net from 'node:net';
 
 export const CHAT_TIMEOUT_MS = 5 * 60 * 1000;
@@ -58,6 +59,21 @@ export function newId() {
 
 export function now() {
   return new Date().toISOString();
+}
+
+/**
+ * Owner-only permissions for state that is nobody else's business: the data
+ * directory, the database files, the ledger signing key. POSIX mode bits
+ * only. On Windows chmod cannot express "owner only" and the call is a no-op
+ * (or EPERM, swallowed here): the file keeps the access list it inherits
+ * from the folder it sits in.
+ */
+export function tightenPermissions(target, mode) {
+  try {
+    fs.chmodSync(target, mode);
+  } catch (err) {
+    if (err.code !== 'EPERM' && err.code !== 'ENOSYS') throw err;
+  }
 }
 
 /** Read and parse a JSON request body (with a size cap). */

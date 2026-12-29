@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { newId, now } from './util.js';
+import { newId, now, tightenPermissions } from './util.js';
 import { normalizeModelRecipe } from './model-recipes.js';
+import { appendLedger, memoryTrail } from './ledger.js';
+import { buildManifest } from './portability.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS personas (
@@ -174,6 +176,34 @@ CREATE TABLE IF NOT EXISTS training_runs (
   FOREIGN KEY (deployed_persona_id) REFERENCES personas(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_training_runs_project ON training_runs(project_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS ledger (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  data TEXT NOT NULL,
+  prev_hash TEXT NOT NULL,
+  hash TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_kind ON ledger(kind, seq);
+CREATE TABLE IF NOT EXISTS ledger_imported (
+  archive_digest TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  data TEXT NOT NULL,
+  prev_hash TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  imported_at TEXT NOT NULL,
+  PRIMARY KEY (archive_digest, seq)
+);
+CREATE TRIGGER IF NOT EXISTS ledger_no_update BEFORE UPDATE ON ledger
+BEGIN SELECT RAISE(ABORT, 'the activity ledger is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS ledger_no_delete BEFORE DELETE ON ledger
+BEGIN SELECT RAISE(ABORT, 'the activity ledger is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS ledger_imported_no_update BEFORE UPDATE ON ledger_imported
+BEGIN SELECT RAISE(ABORT, 'an imported ledger is read-only'); END;
+CREATE TRIGGER IF NOT EXISTS ledger_imported_no_delete BEFORE DELETE ON ledger_imported
+BEGIN SELECT RAISE(ABORT, 'an imported ledger is read-only'); END;
 `;
 
 export function openDb(dataDir) {
@@ -191,6 +221,11 @@ export function openDb(dataDir) {
   // tables predate FK clauses, so Store methods still own manual cascades.
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA journal_mode = WAL;');
+  // The ledger tables and their triggers live in SCHEMA (ADR-30). The triggers
+  // make this program's own connection unable to rewrite or drop a recorded
+  // act. They are not a lock: anyone who can write the database file can drop
+  // a trigger first, which is why integrity rests on the hash chain and on a
+  // checkpoint kept elsewhere (see src/ledger.js), not on them.
   db.exec(SCHEMA);
   ensureColumn(db, 'training_examples', 'reviewed', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'training_runs', 'submission_consent', "TEXT NOT NULL DEFAULT '{}'");
@@ -224,14 +259,6 @@ export function openDb(dataDir) {
   return new Store(db);
 }
 
-function tightenPermissions(target, mode) {
-  try {
-    fs.chmodSync(target, mode);
-  } catch (err) {
-    if (err.code !== 'EPERM' && err.code !== 'ENOSYS') throw err;
-  }
-}
-
 /**
  * How a memory entered the system. NULL (pre-v0.5 rows and imports of older
  * exports) means "recorded before provenance tracking" — deliberately not
@@ -252,6 +279,10 @@ export class Store {
   constructor(db) {
     this.db = db;
     this.knowledgeRevision = 0;
+    // Mirrors config `ledger.enabled`; whoever opens the store with a config
+    // in hand (the server, the MCP bridge, the CLI) sets it. A store opened
+    // bare records, which is the config default.
+    this.ledgerEnabled = true;
   }
 
   getCounts() {
@@ -391,10 +422,12 @@ export class Store {
   }
 
   deleteConversation(id) {
-    return atomic(this.db, () => {
+    const result = atomic(this.db, () => {
       this.db.prepare('DELETE FROM messages WHERE conversation_id = ?').run(id);
       return this.db.prepare('DELETE FROM conversations WHERE id = ?').run(id);
     });
+    if (result.changes) appendLedger(this, 'conversation.delete', { id });
+    return result;
   }
 
   /** Idempotency check for chat-history import: has this external conversation already been imported? */
@@ -550,16 +583,35 @@ export class Store {
          VALUES (:id, :content, :created_at, :origin, :source_conversation_id, :updated_at, :author_provider, :author_model)`
       )
       .run(row);
+    appendLedger(this, 'memory.add', { id: row.id, origin, authorProvider, authorModel });
     return row;
   }
 
   updateMemory(id, content) {
     const result = this.db.prepare('UPDATE memories SET content = ?, updated_at = ? WHERE id = ?').run(content, now(), id);
-    return result.changes ? this.db.prepare('SELECT * FROM memories WHERE id = ?').get(id) : null;
+    if (!result.changes) return null;
+    appendLedger(this, 'memory.edit', { id });
+    return this.db.prepare('SELECT * FROM memories WHERE id = ?').get(id);
   }
 
+  /**
+   * Strike a memory. The ledger line says where it had already been sent
+   * (GDPR Art. 17(2) asks the same of a controller): striking removes the
+   * text here, with secure_delete zeroing the bytes, and it cannot recall
+   * what a provider received. `sentTo` knows only the sends this ledger and
+   * any imported ledger recorded; an empty list is "no recorded send", not
+   * proof it never left.
+   */
   deleteMemory(id) {
-    this.db.prepare('DELETE FROM memories WHERE id = ?').run(id);
+    const result = this.db.prepare('DELETE FROM memories WHERE id = ?').run(id);
+    if (!result.changes || !this.ledgerEnabled) return;
+    let sentTo = [];
+    try {
+      sentTo = memoryTrail(this, id).sentTo.map(({ host, times, lastAt }) => ({ host, times, lastAt }));
+    } catch {
+      // A trail that cannot be read must not block the strike, or hide that it happened.
+    }
+    appendLedger(this, 'memory.strike', { id, sentTo });
   }
 
   // ---- Life records (extracted from imported life data, e.g. email) ----
@@ -630,6 +682,7 @@ export class Store {
       return doc;
     });
     this.knowledgeRevision++;
+    appendLedger(this, 'document.add', { id: doc.id, chunks: chunks.length });
     return result;
   }
 
@@ -638,7 +691,10 @@ export class Store {
       this.db.prepare('DELETE FROM chunks WHERE document_id = ?').run(id);
       return this.db.prepare('DELETE FROM documents WHERE id = ?').run(id);
     });
-    if (result.changes) this.knowledgeRevision++;
+    if (result.changes) {
+      this.knowledgeRevision++;
+      appendLedger(this, 'document.delete', { id });
+    }
     return result;
   }
 
@@ -998,10 +1054,21 @@ export class Store {
       training_examples: this.db.prepare('SELECT * FROM training_examples ORDER BY created_at, rowid').all().map(trainingExampleFromRow),
       training_datasets: this.db.prepare('SELECT * FROM training_datasets ORDER BY created_at, rowid').all().map(trainingDatasetFromRow),
       training_runs: this.db.prepare('SELECT * FROM training_runs ORDER BY created_at, rowid').all().map(trainingRunFromRow),
+      // The activity ledger travels with the workspace, row for row as stored:
+      // `data` stays the canonical JSON string each hash was computed over.
+      ledger: this.db.prepare('SELECT seq, at, kind, data, prev_hash, hash FROM ledger ORDER BY seq').all(),
+      ledger_imported: this.db
+        .prepare('SELECT archive_digest, seq, at, kind, data, prev_hash, hash, imported_at FROM ledger_imported ORDER BY archive_digest, seq')
+        .all(),
     };
   }
 
-  importAll(data, { replacePersonas = false } = {}) {
+  /**
+   * `digest` is the archive digest when the caller already verified the
+   * manifest; otherwise it is recomputed here from the data, by the manifest's
+   * own rule, so a verified archive files under the digest it declared.
+   */
+  importAll(data, { replacePersonas = false, digest } = {}) {
     const tables = {
       personas: 'INSERT OR REPLACE INTO personas (id, name, description, system_prompt, provider, model, temperature, use_memory, use_knowledge, created_at, updated_at) VALUES (:id, :name, :description, :system_prompt, :provider, :model, :temperature, :use_memory, :use_knowledge, :created_at, :updated_at)',
       conversations: 'INSERT OR REPLACE INTO conversations (id, persona_id, title, created_at, updated_at, external_id, source_platform, distilled_at) VALUES (:id, :persona_id, :title, :created_at, :updated_at, :external_id, :source_platform, :distilled_at)',
@@ -1037,6 +1104,7 @@ export class Store {
         VALUES (:id,:project_id,:dataset_id,:endpoint,:remote_job_id,:status,:progress,:stage,:hyperparameters,:submission_consent,:metrics,:artifact,:error,
          :evaluation_decision,:evaluation_notes,:deployed_persona_id,:created_at,:updated_at,:completed_at,:deployed_at)`,
     };
+    const archiveDigest = digest ?? computedArchiveDigest(data);
     const counts = atomic(this.db, () => {
       // createApp seeds three starter personas before a restore request can be
       // received. A verified-pristine caller may replace only those bootstrap
@@ -1053,9 +1121,12 @@ export class Store {
         for (const row of rows) stmt.run(row);
         counts[table] = rows.length;
       }
+      const parked = parkImportedLedgers(this.db, validated, archiveDigest);
+      if (parked !== null) counts.ledger = parked;
       return counts;
     });
     if ((counts.documents ?? 0) > 0 || (counts.chunks ?? 0) > 0) this.knowledgeRevision++;
+    appendLedger(this, 'import', { digest: archiveDigest, tables: counts });
     return counts;
   }
 
@@ -1139,7 +1210,101 @@ function validateImport(data, db) {
     });
   }
   validateImportRelationships(validated, db);
+  validated.ledger = validateLedgerRows(data.ledger, 'ledger', normalizeLedgerRow, (row) => row.seq);
+  validated.ledger_imported = validateLedgerRows(
+    data.ledger_imported,
+    'ledger_imported',
+    normalizeImportedLedgerRow,
+    (row) => `${row.archive_digest}\0${row.seq}`
+  );
   return validated;
+}
+
+/**
+ * The two ledger sections have no `id`: a row is identified by its place in
+ * a chain. Shapes are validated here; whether a chain still hashes is NOT
+ * decided at import, because refusing a workspace over a damaged audit trail
+ * would keep a person from their own data. `sovereign audit verify` reports
+ * a parked chain that does not hold.
+ */
+function validateLedgerRows(rows, table, normalize, keyOf) {
+  if (rows === undefined) return null;
+  if (!Array.isArray(rows)) throw new ImportValidationError(`Import field "${table}" must be an array`);
+  const seen = new Set();
+  return rows.map((row, index) => {
+    try {
+      if (!isObject(row)) throw new Error('row must be an object');
+      const normalized = normalize(row);
+      const key = keyOf(normalized);
+      if (seen.has(key)) throw new Error(`duplicate seq ${normalized.seq}`);
+      seen.add(key);
+      return normalized;
+    } catch (err) {
+      throw new ImportValidationError(`Invalid ${table}[${index}]: ${err.message}`);
+    }
+  });
+}
+
+function normalizeLedgerRow(row) {
+  const data = text(row.data, 'data', 1024 * 1024);
+  let parsed;
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    throw new Error('data must contain valid JSON');
+  }
+  if (!isObject(parsed)) throw new Error('data must be a JSON object');
+  return {
+    seq: integer(row.seq, 'seq', 1),
+    at: requiredText(row.at, 'at', 128),
+    kind: requiredText(row.kind, 'kind', 64),
+    data,
+    prev_hash: sha256Text(row.prev_hash, 'prev_hash'),
+    hash: sha256Text(row.hash, 'hash'),
+  };
+}
+
+function normalizeImportedLedgerRow(row) {
+  return {
+    archive_digest: sha256Text(row.archive_digest, 'archive_digest'),
+    ...normalizeLedgerRow(row),
+    imported_at: timestamp(row.imported_at, 'imported_at'),
+  };
+}
+
+/**
+ * An archive's ledger is another workspace's history (or this one's, at the
+ * moment of export). Two histories cannot be one chain, so the rows are never
+ * spliced into the live ledger: they are filed, as written, under the digest
+ * of the archive that carried them. Filing the same archive twice files
+ * nothing new. Returns how many rows the archive carried, or null when it
+ * carried no ledger section at all (an archive from before the ledger).
+ */
+function parkImportedLedgers(db, validated, archiveDigest) {
+  if (validated.ledger === null && validated.ledger_imported === null) return null;
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO ledger_imported (archive_digest, seq, at, kind, data, prev_hash, hash, imported_at)
+     VALUES (:archive_digest, :seq, :at, :kind, :data, :prev_hash, :hash, :imported_at)`
+  );
+  const live = validated.ledger ?? [];
+  if (live.length && !archiveDigest) {
+    throw new ImportValidationError(
+      'This archive carries an activity ledger, but its digest cannot be computed because a field under "data" is not an array; fix or remove that field and import again'
+    );
+  }
+  const stamp = now();
+  for (const row of live) insert.run({ ...row, archive_digest: archiveDigest, imported_at: stamp });
+  // Ledgers the exporting workspace had itself imported keep their own digest.
+  for (const row of validated.ledger_imported ?? []) insert.run(row);
+  return live.length + (validated.ledger_imported?.length ?? 0);
+}
+
+function computedArchiveDigest(data) {
+  try {
+    return buildManifest(data).sha256;
+  } catch {
+    return null; // not an object of arrays; validateImport says so in its own words
+  }
 }
 
 function validateImportRelationships(data, db) {
