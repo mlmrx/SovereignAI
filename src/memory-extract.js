@@ -75,12 +75,31 @@ const DECISIONS_SCHEMA = {
   required: ['decisions'],
 };
 
+// The wording was chosen by running it, not by taste. On seven imported
+// conversations an 8B local model under the earlier, shorter rules missed the
+// one standing instruction in them ("keep answers short"), wrote "has a
+// specific trigger to review the mortgage" without the trigger, guessed a
+// profession, and made one person another's nephew. Under these rules, at
+// temperature 0, the same model kept the instruction and the trigger's value
+// and guessed nothing. It still records an occasional one-off request and a
+// date the assistant worked out; a 1B model still invents. Rules lower the
+// rate. They do not make a small model a careful reader, which is why every
+// note names the model that wrote it and can be edited or struck.
 const FACT_RULES =
   'Rules:\n' +
-  "- Record only what the USER stated or decided. Never record the assistant's suggestions, advice, or guesses.\n" +
-  '- Each fact must stand alone: name the person or thing it is about. Do not write "he", "she", "it", or "they" unless the same fact names who or what that is.\n' +
-  '- Write each fact as one complete sentence. Say each fact once: do not restate a fact in other words.\n' +
-  '- Rate each fact from 1 (trivia) to 10 (identity, health, safety, standing commitments).\n';
+  "- Record only what the USER said about themselves, their people, their work, or their decisions. The assistant's turns are there for context: never record something only the assistant said, suggested, or worked out.\n" +
+  '- Keep the specifics the user gave: every name, number, date, amount, place, and condition belongs in the fact. A fact that leaves its value out is useless: do not write it.\n' +
+  '- Do not guess, infer, or generalise. If the user did not say it, it is not a fact.\n' +
+  '- An instruction about how the user wants to be answered is a fact: record it.\n' +
+  '- What the user asked for just this once (a list, ideas, a draft) is not a fact about them: leave it out.\n' +
+  '- Each fact must stand alone: begin it with "The user" or with the name of the person or thing it is about, and when it is about another person say who they are to the user. Do not write "he", "she", "it", or "they" unless the same fact names who or what that is.\n' +
+  '- Write each fact as one complete sentence. One fact per decision or event: do not restate it in other words or split it into its parts.\n' +
+  '- Rate how much it matters that this is remembered: 1-2 for a passing detail that will not matter next month; 3-5 for useful background, such as what the user works on or with; 6-8 for a standing preference or instruction, a decision, a commitment, or a person close to the user; 9-10 for health, safety, or identity.\n';
+
+// How the other speaker is named in a memory-writing prompt. The label does
+// part of the first rule's work: in the same trial, facts lifted from the
+// assistant's own checklist stopped appearing once its turns were marked.
+const ASSISTANT_LABEL = 'Assistant (context only, not a source of facts)';
 
 const FACTS_AS_LINES =
   'Output one fact per line, each starting with "- " and ending with its rating as "(importance N)". ' +
@@ -165,7 +184,7 @@ export async function autoExtractMemories({
   const known = knownBlock(store, { items: 30, maxChars: 3000, head: mask.head });
   const prompt =
     `Already known:\n${known.text}\n\nExchange:\nUser: ${mask.head(userMessage, 2000)}\n` +
-    `Assistant: ${replyDrewOnFiles ? REPLY_WITHHELD : mask.head(assistantReply, 1500)}\n\nNew durable facts:`;
+    `${ASSISTANT_LABEL}: ${replyDrewOnFiles ? REPLY_WITHHELD : mask.head(assistantReply, 1500)}\n\nNew durable facts:`;
 
   await extractAndReconcile({
     store,
@@ -402,6 +421,10 @@ async function complete(writer, { system, prompt, format, signal, contextTokens,
     system: sent.system,
     messages: [{ role: 'user', content: sent.prompt }],
     maxTokens: 1024,
+    // Writing memory is transcription, not composition: the most likely
+    // reading, the same every time. (Anthropic is left at its default, as in
+    // chat: some of its models refuse a temperature.)
+    temperature: writer.provider.id === 'anthropic' ? undefined : 0,
     contextTokens,
     signal,
     // Only Ollama is ever handed a schema; the other providers would ignore it.
@@ -701,7 +724,7 @@ function isObject(value) {
 function boundedTranscript(messages, { maxChars = 9000, cut = (text, max) => text.slice(0, max) } = {}) {
   const lines = messages
     .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${cut(m.content, 1200)}`);
+    .map((m) => `${m.role === 'user' ? 'User' : ASSISTANT_LABEL}: ${cut(m.content, 1200)}`);
   if (!lines.length) return '';
   const head = [];
   const tail = [];

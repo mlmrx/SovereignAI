@@ -868,7 +868,7 @@ test('memory written by a remote model: the prompt leaves masked and the stored 
     assertNothingPrivate(extractions()[2].raw, 'the extraction request with a cut message');
     assert.ok(!extractions()[2].raw.toLowerCase().includes('ines'), 'not even the first name the cut would have left');
     for (const request of remote.requests) assertNothingPrivate(request.raw, 'every request the writer received');
-    assert.match(extractions()[2].body.messages.at(-1).content, /User: x{1995} \nAssistant: Noted\./);
+    assert.match(extractions()[2].body.messages.at(-1).content, /User: x{1995} \nAssistant \(context only, not a source of facts\): Noted\./);
   } finally {
     remote.restore();
     await t.close();

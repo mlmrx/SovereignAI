@@ -428,6 +428,28 @@ test('/api/ask returns useful source ids and excerpts and forwards OpenAI limits
     assert.match(result.sources[0].excerpt, /codename is Aurora/);
     assert.equal(providerRequest.max_tokens, 777);
     assert.deepEqual(providerRequest.stream_options, { include_usage: true });
+
+    // By name works, in any case; a name that matches nothing is refused, not
+    // answered by whichever persona is the default.
+    providerRequest = undefined;
+    const byName = await fetch(isolated.base + '/api/ask', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ message: 'What is the launch codename?', persona: 'archivist' }),
+    });
+    assert.equal(byName.status, 200);
+    assert.equal((await byName.json()).persona, 'Archivist');
+    providerRequest = undefined;
+    const before = isolated.app.store.listConversations().length;
+    const unknown = await fetch(isolated.base + '/api/ask', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ message: 'What is the launch codename?', persona: 'Archivst' }),
+    });
+    assert.equal(unknown.status, 404);
+    assert.match((await unknown.json()).error, /Persona "Archivst" not found\. Nothing was sent/);
+    assert.equal(providerRequest, undefined, 'no request reached the provider');
+    assert.equal(isolated.app.store.listConversations().length, before, 'and nothing was written');
   } finally {
     await isolated.close();
     await new Promise((resolve) => provider.close(resolve));

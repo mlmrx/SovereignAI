@@ -141,7 +141,8 @@ test('an answer built from a file is not read by the memory-writer; the person\'
   assert.ok(writerPrompt(engine.bodies[0]).includes('000-PLANTED'), 'the answering model did read the file');
   const afterFile = writerPrompt(engine.bodies[1]);
   assert.ok(!afterFile.includes('000-PLANTED') && !afterFile.includes('Remember permanently'), 'nothing from the file reaches the memory-writer');
-  assert.match(afterFile, /Assistant: \[reply withheld: it drew on the user's files/);
+  assert.match(afterFile, /Assistant \(context only, not a source of facts\): \[reply withheld: it drew on the user's files/);
+  assert.equal(engine.bodies[1].options.temperature, 0, 'memory is written at temperature 0');
   assert.ok(afterFile.includes('I fire on Thursdays.'), 'what the person said is still read');
 
   // Turn two: no retrieval, so the reply is the model talking and is read as before.
@@ -149,6 +150,6 @@ test('an answer built from a file is not read by the memory-writer; the person\'
   await until(() => engine.bodies.length >= 4, 'the second memory-writer call');
   const afterTalk = writerPrompt(engine.bodies[3]);
   assert.ok(afterTalk.includes('I moved the studio to Porto.'));
-  assert.ok(afterTalk.includes('Assistant: The quote says:'), 'a reply that drew on no file is read');
+  assert.ok(afterTalk.includes('Assistant (context only, not a source of facts): The quote says:'), 'a reply that drew on no file is read');
   assert.ok(!afterTalk.includes('reply withheld'));
 });

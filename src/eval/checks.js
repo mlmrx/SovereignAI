@@ -1,8 +1,8 @@
 import vm from 'node:vm';
 
 // Every check here is a few lines of string matching that a person can read
-// and predict. There is deliberately no judge model: comparisons scored by an
-// LLM judge can change sign with the judge (arXiv:2605.06939), and a personal
+// and predict. There is deliberately no judge model: a comparison scored by a
+// judge model can come out reversed (arXiv:2605.06939), and a personal
 // suite is small enough that one flipped verdict changes the conclusion.
 //
 // Limit that follows from that choice: these checks match text, they do not

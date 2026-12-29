@@ -323,9 +323,11 @@ test('providers other than Ollama are sent nothing new', async (t) => {
 
     assert.equal(engine.requests.length, 2);
     const expected = kind === 'openai'
-      ? ['max_tokens', 'messages', 'model', 'stream', 'stream_options']
+      ? ['max_tokens', 'messages', 'model', 'stream', 'stream_options', 'temperature']
       : ['max_tokens', 'messages', 'model', 'stream', 'system'];
     for (const { body } of engine.requests) assert.deepEqual(Object.keys(body).sort(), expected, `${kind} request fields`);
+    // Memory is written at temperature 0 where the provider takes one; Anthropic is left at its default.
+    if (kind === 'openai') assert.ok(engine.requests.every(({ body }) => body.temperature === 0));
     assert.ok(store.getMemory('rent-old').valid_to, `the line protocol works on ${kind}`);
   }
 
@@ -394,9 +396,12 @@ test('the caps hold, and a fact that opens with a pronoun is not stored', async 
 
   const system = engine.requests[0].body.messages[0].content;
   assert.match(system, /at most 3 NEW durable facts/);
-  assert.match(system, /Record only what the USER stated or decided/);
+  assert.match(system, /Record only what the USER said about themselves/);
+  assert.match(system, /Keep the specifics the user gave/);
+  assert.match(system, /Do not guess, infer, or generalise/);
+  assert.match(system, /9-10 for health, safety, or identity/);
   assert.match(system, /Each fact must stand alone/);
-  assert.match(system, /from 1 \(trivia\) to 10 \(identity, health, safety, standing commitments\)/);
+  assert.match(system, /1-2 for a passing detail/);
 });
 
 // ---- the store ----

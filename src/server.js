@@ -1056,6 +1056,12 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
     const persona = body.persona
       ? store.listPersonas().find((p) => p.name.toLowerCase() === String(body.persona).toLowerCase())
       : null;
+    // A persona decides which model answers and what it may read. A name that
+    // matches nothing used to fall through to the default persona, which can
+    // be a different model on a different machine; it is refused instead.
+    if (body.persona && !persona) {
+      throw new HttpError(404, `Persona "${String(body.persona).slice(0, 200)}" not found. Nothing was sent: a request is never answered by a different persona than the one named.`);
+    }
     let answer = '';
     let meta = null;
     let usage = null;

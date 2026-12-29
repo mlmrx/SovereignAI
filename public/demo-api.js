@@ -410,6 +410,8 @@
       },
       totals: { chars, bytes: new TextEncoder().encode(JSON.stringify(context)).length, approxTokens: Math.ceil(chars / 4), messages: context.length },
       extraction: { provider: 'ollama', model: 'gemma4:e4b', local: true },
+      // The demo's provider is local: every current note is read and none is held back.
+      memoryPolicy: null,
       // Masking is off in the demo and the provider is local: nothing is substituted.
       masked: [],
       maskMap: [],
