@@ -69,7 +69,13 @@ export const DEFAULT_CONFIG = {
     allowRemote: false,
     allowInsecurePrivateNetwork: false,
   },
-  limits: { historyChars: 24000, ragChunks: 6, maxTokens: 32000 },
+  // contextTokens is the context window asked of Ollama on every chat and
+  // memory-writing call (its `num_ctx`). 0 sends nothing and leaves the choice
+  // to the engine, which is what every release before this key did. It applies
+  // to the Ollama provider only: the other providers have no such request field.
+  // It is one value for every Ollama model, sent on every request, so it also
+  // replaces a num_ctx a Model Studio recipe baked into a model.
+  limits: { historyChars: 24000, ragChunks: 6, maxTokens: 32000, contextTokens: 0 },
   // Browser-extension origins (chrome-extension://<id> / moz-extension://<id>)
   // trusted to call the no-token localhost API. Empty by default: an installed
   // extension is not trusted just for existing — the operator pins its id here.
@@ -406,12 +412,27 @@ function normalizeTraining(value) {
 
 function normalizeLimits(value) {
   assertPlainObject(value, 'limits');
-  assertKnownKeys(value, new Set(['historyChars', 'ragChunks', 'maxTokens']), 'limits');
+  assertKnownKeys(value, new Set(['historyChars', 'ragChunks', 'maxTokens', 'contextTokens']), 'limits');
   return {
     historyChars: integerValue(value.historyChars, 'limits.historyChars', 1, 2_000_000),
     ragChunks: integerValue(value.ragChunks, 'limits.ragChunks', 1, 100),
     maxTokens: integerValue(value.maxTokens, 'limits.maxTokens', 1, 262_144),
+    contextTokens: contextTokensValue(value.contextTokens),
   };
+}
+
+// 0 means "send no num_ctx". Anything else is a real window. The floor is 2048
+// because the memory-notes budget alone (6,000 characters, roughly 1,500
+// tokens) nearly fills anything smaller: a lower value would be accepted and
+// then cause the very cut this key exists to prevent. The ceiling only stops
+// nonsense; whether a model and this machine's memory can hold the window
+// asked for is not checked here, and the engine may load less than was asked.
+function contextTokensValue(value) {
+  if (value === 0) return 0;
+  if (!Number.isInteger(value) || value < 2048 || value > 1_048_576) {
+    fail('limits.contextTokens must be 0 (let the engine decide) or an integer from 2048 to 1048576');
+  }
+  return value;
 }
 
 function providerId(value, label) {

@@ -36,6 +36,7 @@ export async function autoExtractMemories({
     system,
     messages: [{ role: 'user', content: prompt }],
     maxTokens: 1024,
+    contextTokens: config.limits?.contextTokens,
   });
   for await (const part of stream) {
     if (part.type === 'delta') out += part.text;
@@ -134,6 +135,7 @@ export async function distillConversationMemories({
     system,
     messages: [{ role: 'user', content: prompt }],
     maxTokens: 1024,
+    contextTokens: config.limits?.contextTokens,
     signal,
   });
   for await (const part of stream) {

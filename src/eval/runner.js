@@ -186,7 +186,7 @@ export async function runEval({ store, config, suite, plan, onProgress = () => {
       for (let run = 1; run <= plan.runs; run++) {
         let reply;
         try {
-          reply = await askOnce({ plan, model, system, messages, maxTokens: config.limits.maxTokens });
+          reply = await askOnce({ plan, model, system, messages, maxTokens: config.limits.maxTokens, contextTokens: config.limits.contextTokens });
         } catch (err) {
           throw new Error(
             `${model} failed on case "${testCase.id}": ${redactApiKeys(String(err?.message ?? err))}. ` +
@@ -205,7 +205,7 @@ export async function runEval({ store, config, suite, plan, onProgress = () => {
   return results;
 }
 
-async function askOnce({ plan, model, system, messages, maxTokens }) {
+async function askOnce({ plan, model, system, messages, maxTokens, contextTokens }) {
   const started = performance.now();
   let firstTokenMs = null;
   let answer = '';
@@ -219,6 +219,9 @@ async function askOnce({ plan, model, system, messages, maxTokens }) {
     temperature: plan.temperature ?? undefined,
     seed: plan.seed ?? undefined,
     maxTokens,
+    // The same window a chat is given, so a case is cut (or not) exactly as
+    // the real conversation would be.
+    contextTokens,
   });
   for await (const part of stream) {
     // The first thing the model produced, thinking included: that is when the

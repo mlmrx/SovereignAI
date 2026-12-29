@@ -84,6 +84,31 @@ additionally proves who produced it. The strongest path needs neither:
 start`. That path involves trusting only Node.js and this repository's
 history.
 
+Releases cut after build provenance was added to the release workflow (none
+before the first tag after v0.6.0) also carry a signed attestation for every
+file the workflow attaches and for the container image. v0.6.0 and earlier have none:
+for those the commands below fail because there is nothing to check against,
+and the checksums above are all there is. With the
+[GitHub CLI](https://cli.github.com) installed:
+
+```bash
+# A downloaded binary (the same command works for an extension artifact or SHA256SUMS.txt)
+gh attestation verify sovereign-v<version>-linux-x64 --repo mlmrx/SovereignAI
+
+# The container image. The CLI resolves the tag in the registry, so log in to ghcr.io first.
+gh attestation verify oci://ghcr.io/mlmrx/sovereignai:<version> --repo mlmrx/SovereignAI
+```
+
+To also pin the workflow file and the tag rather than only the repository,
+add `--signer-workflow mlmrx/SovereignAI/.github/workflows/release.yml
+--source-ref refs/tags/v<version>` to either command.
+
+Provenance proves where a file was built and from what (a GitHub Actions run
+in this repository; the release workflow at that tag, when pinned as above);
+it does not prove the code is safe, which only reading it can tell you.
+Unlike the checksum comparison, this check is not offline: the CLI fetches
+the attestation from GitHub.
+
 Since v0.5, exports carry a checksum manifest ([format spec](EXPORT_FORMAT.md)):
 `sovereign verify <file>` checks an archive without importing it, and
 `sovereign import` refuses an archive whose contents no longer match — delete

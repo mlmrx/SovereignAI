@@ -28,6 +28,69 @@ test('CI and release workflows use the bounded package suite and explicit artifa
   assert.doesNotMatch(release, /integrations\/browser\/sovereignai-browser-\*\.zip/);
 });
 
+// The text of one job in the release workflow: from its two-space-indented
+// key to the next one. There is no way to run the workflow here, so these
+// tests pin what a reader of the file relies on.
+function releaseJob(name) {
+  const release = read('.github/workflows/release.yml').replace(/\r\n/g, '\n');
+  const start = release.indexOf(`\n  ${name}:\n`);
+  assert.notEqual(start, -1, `release workflow must have a ${name} job`);
+  const next = release.slice(start + 1).search(/\n  [a-z][a-z-]*:\n/);
+  return next === -1 ? release.slice(start) : release.slice(start, start + 1 + next);
+}
+
+test('every job that publishes a release file attests it first, with only the permissions that needs', () => {
+  const release = read('.github/workflows/release.yml').replace(/\r\n/g, '\n');
+  // A release that claims provenance and lacks it is worse than a late one:
+  // no attestation step (or any other) may be allowed to fail quietly.
+  assert.doesNotMatch(release, /^\s*continue-on-error:/m);
+  // The signing permissions are granted per job, never to the whole workflow
+  // (the test job runs the suite and has no business minting an identity).
+  const workflowLevel = release.slice(release.indexOf('\npermissions:\n'), release.indexOf('\njobs:\n'));
+  assert.doesNotMatch(workflowLevel, /id-token|attestations/);
+  assert.doesNotMatch(releaseJob('test'), /id-token|attestations|actions\/attest/);
+
+  const publishes = {
+    artifacts: ['gh release create', /subject-path: \|\n\s+\$\{\{ runner\.temp \}\}\/sovereignai-\*\.vsix\n\s+\$\{\{ runner\.temp \}\}\/sovereignai-browser-\*\.zip\n\s+integrations\/jetbrains\/build\/distributions\/\*\.zip\n/],
+    binaries: ['gh release upload', /subject-path: 'dist\/sovereign-v\*'\n/],
+    checksums: ['gh release upload', /subject-path: \|\n\s+SHA256SUMS\.txt\n\s+SHA256SUMS\.txt\.minisig\*\n/],
+  };
+  for (const [name, [publishCommand, subjects]] of Object.entries(publishes)) {
+    const job = releaseJob(name);
+    assert.match(job, /\n    permissions:\n      contents: write\n      id-token: write\n      attestations: write\n    steps:\n/, `${name} lists exactly the permissions it uses`);
+    assert.match(job, subjects, `${name} attests the files it uploads`);
+    const attest = job.indexOf('uses: actions/attest@v4');
+    assert.notEqual(attest, -1, `${name} must attest`);
+    assert.ok(attest < job.indexOf(publishCommand), `${name} must attest before it publishes, so a failed attestation publishes nothing`);
+  }
+});
+
+test('the container image is attested by the digest the build pushed, and the registry carries the attestation', () => {
+  const job = releaseJob('docker');
+  assert.match(job, /\n    permissions:\n      contents: read\n      packages: write\n      id-token: write\n      attestations: write\n    steps:\n/);
+  // The existing build line is unchanged apart from recording what it pushed.
+  assert.match(job, /docker buildx build --platform linux\/amd64,linux\/arm64 \\\n\s+-t "\$IMAGE:\$\{GITHUB_REF_NAME#v\}" -t "\$IMAGE:latest" --push \\\n\s+--metadata-file "\$RUNNER_TEMP\/image-metadata\.json" \./);
+  assert.match(job, /id: push\n/);
+  // The attested digest must be the one the version tag serves, or the
+  // documented `gh attestation verify oci://…:<version>` would check a
+  // different image than the one attested.
+  assert.match(job, /\[ "\$DIGEST" != "\$SERVED" \]; then\n\s+echo "::error::[^\n]+\n\s+exit 1\n/);
+  const attest = job.indexOf('uses: actions/attest@v4');
+  assert.ok(attest > job.indexOf('--push'), 'an image is attested by digest, which exists only after the push');
+  assert.match(job.slice(attest), /subject-name: \$\{\{ steps\.push\.outputs\.image \}\}\n\s+subject-digest: \$\{\{ steps\.push\.outputs\.digest \}\}\n\s+push-to-registry: true\n/);
+});
+
+test('the operations guide gives the provenance checks and does not promise them for releases that have none', () => {
+  const ops = read('docs/OPERATIONS.md').replace(/\r\n/g, '\n');
+  const section = ops.slice(ops.indexOf('## Verifying release downloads'));
+  assert.match(section, /gh attestation verify sovereign-v<version>-linux-x64 --repo mlmrx\/SovereignAI/);
+  assert.match(section, /gh attestation verify oci:\/\/ghcr\.io\/mlmrx\/sovereignai:<version> --repo mlmrx\/SovereignAI/);
+  assert.match(section, /--signer-workflow mlmrx\/SovereignAI\/\.github\/workflows\/release\.yml/);
+  assert.match(section, /v0\.6\.0 and earlier have none/);
+  assert.match(section, /does not prove the code is safe/);
+  assert.match(section, /not offline/, 'the guide must say this check talks to GitHub');
+});
+
 test('release integration source versions align with the SovereignAI release', () => {
   // The version the binaries, the CLI, the MCP server, and /api/status report
   // lives in src/config.js; the first v0.6.0 build shipped 0.5.0 binaries because

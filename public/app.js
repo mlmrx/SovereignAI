@@ -900,6 +900,27 @@ function addMessage(role, content, { meta = '', sources = [], streaming = false,
   };
 }
 
+/* The engine reported reading far fewer tokens than this turn sent (the rule
+   is contextCut in src/chat.js). Both numbers are approximate and the cause is
+   inferred from them, so the line says "about" and "may". It is shown under
+   the one answer it applies to and is not stored: reopening the conversation
+   does not bring it back. */
+function renderContextCut({ sentApprox, engineCounted }) {
+  const note = document.createElement('p');
+  note.className = 'message-notice';
+  note.textContent = `The engine read about ${Number(engineCounted).toLocaleString()} of roughly ${Number(sentApprox).toLocaleString()} tokens sent. Older turns and the beginning of the prompt (memory notes and document excerpts) may have been cut. `;
+  const settings = document.createElement('button');
+  settings.type = 'button';
+  settings.className = 'text-btn';
+  settings.textContent = 'Set the context window in Settings';
+  settings.addEventListener('click', () => {
+    if (state.view !== 'settings') showView('settings');
+    setTimeout(() => { scrollToSettings('provider-settings'); $('#cfg-context-tokens').focus(); }, 50);
+  });
+  note.appendChild(settings);
+  return note;
+}
+
 function renderSources(sources) {
   const details = document.createElement('details');
   details.className = 'source-panel';
@@ -991,6 +1012,7 @@ async function sendMessage(overrideText) {
   let metadata = null;
   let usage = null;
   let reasoningChars = 0;
+  let contextCut = null;
   let stopReason = null;
   let streamError = null;
   let completionStatus = 'Response complete';
@@ -1026,6 +1048,7 @@ async function sendMessage(overrideText) {
       } else if (packet.event === 'done') {
         usage = packet.data.usage || null;
         reasoningChars = Number(packet.data.reasoningChars) || 0;
+        contextCut = packet.data.contextCut || null;
         stopReason = packet.data.stopReason || null;
         state.lastModelDigest = packet.data.modelDigest || null;
       } else if (packet.event === 'error') {
@@ -1052,6 +1075,7 @@ async function sendMessage(overrideText) {
     if (metadata?.outgoing) metaBits.push(`left the machine · ${formatBytes(metadata.outgoing.bytes)} → ${metadata.outgoing.host || 'remote host'}`);
     if (streamError) metaBits.push('stream interrupted');
     pending.finish({ nextMeta: metaBits.join(' · '), nextSources: metadata?.sources || [], wasError: Boolean(streamError) });
+    if (contextCut) $('.message-content', pending.row).appendChild(renderContextCut(contextCut));
     if (streamError) toast(streamError, { type: 'error', title: 'Response interrupted' });
   } catch (error) {
     if (state.streamId !== streamId) return;
@@ -1587,6 +1611,8 @@ async function loadSettings() {
   $('#cfg-name').value = state.config.name || '';
   $('#cfg-ollama-enabled').checked = Boolean(state.config.providers?.ollama?.enabled);
   $('#cfg-ollama-url').value = state.config.providers?.ollama?.baseUrl || '';
+  // 0 is "let Ollama decide", shown as an empty field rather than a zero.
+  $('#cfg-context-tokens').value = state.config.limits?.contextTokens || '';
   $('#cfg-freetoken-enabled').checked = Boolean(state.config.providers?.freetoken?.enabled);
   $('#cfg-freetoken-url').value = state.config.providers?.freetoken?.baseUrl || '';
   $('#cfg-freetoken-key').value = state.config.providers?.freetoken?.apiKey || '';
@@ -2552,6 +2578,9 @@ $('#settings-save').addEventListener('click', async () => {
     embeddings: { provider: 'ollama', model: $('#cfg-embed-model').value.trim() },
     memory: { autoExtract: $('#cfg-auto-memory').checked, extractLocalOnly: $('#cfg-extract-local-only').checked, extractionModel: $('#cfg-extraction-model').value.trim() },
     privacy: { outgoingPreview: $('#cfg-outgoing-preview').value, outgoingPreviewTrusted: state.outgoingTrustedDraft || [] },
+    // Sent as typed (empty is 0): the server owns the range check and its
+    // message, so a bad value fails the save instead of being rounded here.
+    limits: { contextTokens: Number($('#cfg-context-tokens').value.trim() || 0) },
   };
   try {
     if (update.defaults.provider !== 'anthropic' && !update.defaults.model) {

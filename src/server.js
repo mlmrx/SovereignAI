@@ -60,6 +60,9 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  // The install manifest (public/manifest.webmanifest). It needs no change to
+  // the Content-Security-Policy: manifest-src falls back to default-src 'self'.
+  '.webmanifest': 'application/manifest+json',
 };
 
 export function createApp(rootDir, { env = process.env, hardware } = {}) {

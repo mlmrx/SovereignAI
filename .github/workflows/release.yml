@@ -6,6 +6,16 @@ name: Release
 # Produces a GitHub Release with: VS Code .vsix, browser extension zip,
 # JetBrains plugin zip — and publishes the Docker image to GHCR.
 #
+# Build provenance: every released file and the image digest get a keyless
+# artifact attestation (actions/attest, signed with a short-lived Sigstore
+# certificate issued to this workflow run; no key is stored anywhere). Each
+# attestation step runs BEFORE its files are published and is never
+# continue-on-error: a release that claims provenance and lacks it is worse
+# than a late release. GitHub offers attestations for public repositories on
+# every plan and for private ones only on Enterprise Cloud; anywhere else the
+# attestation step fails and so does the release. Verification commands live
+# in docs/OPERATIONS.md#verifying-release-downloads.
+#
 # Store publishing activates automatically when you add repo secrets:
 #   VSCE_PAT        → VS Code Marketplace  (https://marketplace.visualstudio.com/manage)
 #   OVSX_PAT        → Open VSX / Cursor & co. (https://open-vsx.org)
@@ -33,6 +43,14 @@ jobs:
   artifacts:
     needs: test
     runs-on: ubuntu-latest
+    # A job-level block replaces the workflow-level permissions for this job,
+    # so it lists everything the job uses: contents to create the release,
+    # id-token to obtain the Sigstore signing certificate, attestations to
+    # store the provenance statement with the repository.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -57,6 +75,16 @@ jobs:
       - name: Build JetBrains plugin
         run: gradle buildPlugin --no-daemon
         working-directory: integrations/jetbrains
+
+      # Before the release exists: if this fails, nothing is published. The
+      # three paths are the same three files the next step uploads.
+      - name: Attest build provenance of the extension artifacts
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            ${{ runner.temp }}/sovereignai-*.vsix
+            ${{ runner.temp }}/sovereignai-browser-*.zip
+            integrations/jetbrains/build/distributions/*.zip
 
       - name: Create GitHub Release with artifacts
         env:
@@ -98,6 +126,10 @@ jobs:
           - os: windows-latest
           - os: macos-latest
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -105,6 +137,10 @@ jobs:
           node-version: 22
       - name: Build and smoke-test single binary
         run: node scripts/build-sea.mjs
+      - name: Attest build provenance of the binary
+        uses: actions/attest@v4
+        with:
+          subject-path: 'dist/sovereign-v*'
       - name: Upload binary to release
         shell: bash
         env:
@@ -117,6 +153,10 @@ jobs:
     # docs/OPERATIONS.md#verifying-release-downloads.
     needs: [artifacts, binaries]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Download all release assets
         env:
@@ -135,6 +175,15 @@ jobs:
           printf '%s\n' "$MINISIGN_SECRET_KEY" > minisign.key
           minisign -S -s minisign.key -W -m SHA256SUMS.txt -t "SovereignAI $GITHUB_REF_NAME"
           rm -f minisign.key
+      # The first path is literal and must exist; the second is a glob so the
+      # signature is covered when the signing step produced one and ignored
+      # when it did not.
+      - name: Attest build provenance of the checksums file
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            SHA256SUMS.txt
+            SHA256SUMS.txt.minisig*
       - name: Upload checksums (and signature if created)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -146,6 +195,13 @@ jobs:
   docker:
     needs: test
     runs-on: ubuntu-latest
+    # packages: write pushes the image and, for push-to-registry below, the
+    # attestation stored next to it.
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
@@ -159,7 +215,31 @@ jobs:
       # arm64 for the DGX Spark and Apple-silicon Docker hosts. The base image
       # (node:22-alpine) ships both; the app has no native code to cross-compile.
       - name: Build and push a multi-arch image
+        id: push
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           docker buildx build --platform linux/amd64,linux/arm64 \
-            -t "$IMAGE:${GITHUB_REF_NAME#v}" -t "$IMAGE:latest" --push .
+            -t "$IMAGE:${GITHUB_REF_NAME#v}" -t "$IMAGE:latest" --push \
+            --metadata-file "$RUNNER_TEMP/image-metadata.json" .
+          # What gets attested is the digest of the multi-arch index this build
+          # pushed. It must also be the digest the version tag resolves to in
+          # the registry, because that is what a person verifying
+          # oci://…:<version> is checked against; anything else stops here.
+          DIGEST="$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/image-metadata.json")"
+          SERVED="$(docker buildx imagetools inspect "$IMAGE:${GITHUB_REF_NAME#v}" --format '{{json .Manifest}}' | jq -r '.digest')"
+          if ! printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$' || [ "$DIGEST" != "$SERVED" ]; then
+            echo "::error::built image digest '$DIGEST' is not the digest the registry serves for the version tag ('$SERVED'); refusing to attest"
+            exit 1
+          fi
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+      # subject-name carries no tag: the digest identifies the image. The
+      # storage record is an organization-only listing feature, not part of
+      # provenance, and would need one more permission; it stays off.
+      - name: Attest build provenance of the image
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ steps.push.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false

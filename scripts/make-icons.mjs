@@ -51,16 +51,29 @@ const outputs = [
   { file: 'integrations/browser/icons/icon-32.png', size: 32 },
   { file: 'integrations/browser/icons/icon-48.png', size: 48 },
   { file: 'integrations/browser/icons/icon-128.png', size: 128 },
+  // Home-screen icons named by public/manifest.webmanifest. Checked in like
+  // the rest: the server and the single binary serve public/ as it is.
+  { file: 'public/icon-192.png', size: 192 },
+  { file: 'public/icon-512.png', size: 512 },
+  // A maskable icon is cropped by the device to a shape of its choosing, and
+  // only a centred circle of 40% radius is promised to survive. The hexagon's
+  // corners sit 46.1 units from the centre of the 100-unit box, so at 0.8
+  // scale they reach 36.9 and stay inside that circle with room to spare. The
+  // ground is opaque because the crop shows it; it is also what iOS needs
+  // from an apple-touch-icon, which paints transparent pixels black.
+  { file: 'public/icon-maskable-512.png', size: 512, scale: 0.8, ground: DARK },
 ];
 
 for (const output of outputs) {
   const target = path.join(repo, output.file);
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, output.svg ?? renderPng(output.size));
+  fs.writeFileSync(target, output.svg ?? renderPng(output.size, output));
   console.log(`wrote ${output.file}`);
 }
 
-function renderPng(size) {
+// scale shrinks the mark about the centre of its 100x100 box; ground fills
+// everything outside the hexagon (transparent when absent).
+function renderPng(size, { scale = 1, ground = null } = {}) {
   const SS = 4; // supersampling grid per axis
   const pixels = Buffer.alloc(size * size * 4);
   for (let y = 0; y < size; y++) {
@@ -71,9 +84,9 @@ function renderPng(size) {
       let a = 0;
       for (let sy = 0; sy < SS; sy++) {
         for (let sx = 0; sx < SS; sx++) {
-          const px = ((x + (sx + 0.5) / SS) / size) * 100;
-          const py = ((y + (sy + 0.5) / SS) / size) * 100;
-          let color = null;
+          const px = (((x + (sx + 0.5) / SS) / size) * 100 - 50) / scale + 50;
+          const py = (((y + (sy + 0.5) / SS) / size) * 100 - 50) / scale + 50;
+          let color = ground;
           if (insidePolygon(px, py, HEXAGON)) color = insidePolygon(px, py, GLYPH) ? DARK : GOLD;
           if (color) {
             // accumulate premultiplied so transparent samples don't tint edges

@@ -7,6 +7,17 @@
   <meta name="theme-color" content="#1f1e1d" />
   <title>SovereignAI</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path fill='%23d97757' d='M50 4 90 27v46L50 96 10 73V27z'/><path fill='%231f1e1d' d='M34 29h34v10H45v7h18v10H45v7h23v10H34z'/></svg>" />
+  <!-- Install to the home screen or desktop. What gets installed is a shortcut
+       to this same server in its own window, and nothing else: there is no
+       service worker and no offline copy, on purpose (a cached interface
+       talking to a newer server is a bug this product does not need). When
+       the server is not running, the installed app shows the browser's
+       connection error. Chromium browsers offer the install only on a secure
+       context, which http://127.0.0.1 and http://localhost count as and a
+       plain-http LAN address does not. The start address is /app.html rather
+       than / because on the public demo site / is the landing page. -->
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icon-maskable-512.png" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -611,6 +622,8 @@
                 <legend><span class="provider-mark">O</span><span><strong>Ollama</strong><small>Local or remote · follows the Base URL</small></span><label class="switch"><input type="checkbox" id="cfg-ollama-enabled" /><span></span><em>Enabled</em></label></legend>
                 <label>Base URL<input id="cfg-ollama-url" inputmode="url" placeholder="http://localhost:11434" /></label>
                 <p class="field-note">A loopback URL can stay fully local. Prompts and selected context are sent to whatever endpoint this Base URL identifies.</p>
+                <label>Context window (tokens)<input id="cfg-context-tokens" type="number" inputmode="numeric" min="0" max="1048576" step="1" placeholder="Empty: Ollama decides" /></label>
+                <p class="field-note">A larger window uses more RAM or VRAM; one too small makes Ollama silently drop older turns and then the start of the prompt, which is where memory notes are. Empty leaves the choice to Ollama; otherwise 2048 to 1048576.</p>
               </fieldset>
               <fieldset class="provider-card local-card">
                 <legend><span class="provider-mark">FT</span><span><strong>FreeToken</strong><small>Local MoE engine · follows the Base URL</small></span><label class="switch"><input type="checkbox" id="cfg-freetoken-enabled" /><span></span><em>Enabled</em></label></legend>

@@ -31,14 +31,21 @@ export const ollama = {
    * Yields { type: 'reasoning', text } (0..n — Ollama >= 0.9 emits message.thinking
    * for thinking models; absent otherwise), { type: 'delta', text } (0..n), then
    * { type: 'done', usage, stopReason }.
+   *
+   * contextTokens (limits.contextTokens) is sent as options.num_ctx when it is
+   * above 0. At 0 no num_ctx is sent and the engine picks the window itself
+   * (from OLLAMA_CONTEXT_LENGTH, the model's own parameter, or a default its
+   * documentation ties to available VRAM). Chat and memory-writing calls pass
+   * the same configured value, so one model is never asked for two windows.
    */
-  async *chatStream({ cfg, model, system, messages, temperature, seed, maxTokens = 32000, signal }) {
+  async *chatStream({ cfg, model, system, messages, temperature, seed, maxTokens = 32000, contextTokens = 0, signal }) {
     const body = {
       model,
       stream: true,
       messages: [...(system ? [{ role: 'system', content: system }] : []), ...messages],
     };
     body.options = { num_predict: maxTokens };
+    if (contextTokens > 0) body.options.num_ctx = contextTokens;
     if (temperature !== null && temperature !== undefined) body.options.temperature = temperature;
     // Only `sovereign eval` passes a seed, so repeated runs of one question
     // start from the same sampler state. Chat never sets it: the field is
@@ -61,6 +68,11 @@ export const ollama = {
       if (typeof text === 'string' && text) yield { type: 'delta', text };
       if (line.done) {
         usage = { input_tokens: line.prompt_eval_count ?? null, output_tokens: line.eval_count ?? null };
+        // Passed on only when the engine reports it. Its presence is what
+        // tells a reader of `usage` that input_tokens is the whole prompt the
+        // engine read (cached tokens included); an engine that does not send
+        // it may be counting only the tokens it had to evaluate again.
+        if (Number.isInteger(line.prompt_eval_cached_count)) usage.cached_input_tokens = line.prompt_eval_cached_count;
         // Ollama says why it stopped in done_reason ('stop' | 'length'); a budget cut is
         // the one case the client diagnoses differently.
         stopReason = line.done_reason === 'length' ? 'length' : 'end_turn';

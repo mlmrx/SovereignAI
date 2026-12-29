@@ -672,6 +672,7 @@ async function inspectProviders(config, { network, report }) {
     report('ok', 'Default model', defaultModel ? `${defaultProvider}/${oneLine(defaultModel)}` : `${defaultProvider}/provider default`);
     await reportModelFit(config, { defaultProvider, defaultModel, report });
   }
+  reportContextWindow(config, { defaultProvider, report });
 
   const checks = Object.values(providers).map(async (provider) => {
     const cfg = config.providers?.[provider.id] ?? {};
@@ -759,6 +760,28 @@ async function reportModelFit(config, { defaultProvider, defaultModel, report })
       : fit.fit === 'tight'
         ? 'It should load, but expect little headroom for context. The starter shelf in Model Studio shows what fits comfortably.'
         : undefined
+  );
+}
+
+/**
+ * Says who chooses the context window when SovereignAI does not. Informational
+ * only, never a warning: an engine default is not a fault, it is a fact worth
+ * knowing before a long conversation loses its memory notes. Silent when a
+ * window is configured, and when the default provider is not Ollama (the key
+ * applies to nothing else).
+ *
+ * The numbers are Ollama's documentation as read on 2026-12-28
+ * (docs.ollama.com/context-length; its FAQ page still gives a flat 4096), not
+ * a measurement: what the engine on this machine actually loaded is the
+ * CONTEXT column of "ollama ps". The line fits the 240 characters a doctor
+ * detail is cut to.
+ */
+function reportContextWindow(config, { defaultProvider, report }) {
+  if (defaultProvider !== 'ollama' || config.limits?.contextTokens !== 0) return;
+  report(
+    'info',
+    'Context window',
+    'chosen by Ollama (limits.contextTokens is 0). Its docs give the default as 4k tokens under 24 GiB of VRAM, 32k from 24 to 48 GiB, 256k above, unless OLLAMA_CONTEXT_LENGTH or the model sets one; "ollama ps" shows the one in use'
   );
 }
 
