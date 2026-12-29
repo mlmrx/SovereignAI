@@ -62,7 +62,8 @@ Commands:
                    never stored (only the matched excerpt). --dry-run previews.
   distill [--limit N] [--redo]
                    Sweep imported conversations for durable memories using
-                   your configured model (one model call per conversation;
+                   your configured model (one model call per conversation, two
+                   when a new fact may replace a note already held;
                    idempotent — swept conversations are skipped unless --redo)
   eval <suite.json> [--models a,b] [--persona name] [--runs N] [--json]
                    Score models on your own questions against your own memory
@@ -354,7 +355,7 @@ async function verifyCommand(file) {
   }
   for (const [name, table] of Object.entries(parsed.manifest.tables ?? {})) {
     const bad = verification.mismatches.find((m) => m.table === name);
-    console.log(`  ${bad ? '✗' : '✓'} ${name}: ${table.rows} rows${bad ? ` — ${bad.detail}` : ''}`);
+    console.log(`  ${bad ? '✗' : '✓'} ${name}: ${table.rows} row${table.rows === 1 ? '' : 's'}${bad ? ` — ${bad.detail}` : ''}`);
   }
   for (const m of verification.mismatches.filter((m) => !(m.table in (parsed.manifest.tables ?? {})))) {
     console.log(`  ✗ ${m.table}: ${m.detail}`);
@@ -552,7 +553,7 @@ async function runDistillation(store, config, { limit, redo = false } = {}) {
     return;
   }
   console.log(`Distilling durable memories from ${conversations.length} imported conversation${conversations.length === 1 ? '' : 's'} using ${config.defaults.provider}/${config.defaults.model || 'provider default'}.`);
-  console.log('This makes one model call per conversation.');
+  console.log('This makes one model call per conversation, and a second when a new fact may replace a note already held.');
   let added = 0;
   let done = 0;
   for (const conversation of conversations) {

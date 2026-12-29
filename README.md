@@ -125,7 +125,7 @@ sovereign verify <file>    # check an archive against its manifest without impor
 sovereign portfolio [file] # your Personal Context Portfolio as pasteable markdown
 sovereign import-chat <file> [--from platform] [--distill]   # bring in chat history from another AI platform
 sovereign import-email <file.mbox> [--dry-run]   # Life Import rail #1: receipts, subscriptions, renewals, bookings
-sovereign distill          # sweep imported conversations for durable memories (opt-in, one model call each)
+sovereign distill          # sweep imported conversations for durable memories (opt-in, one or two model calls each)
 sovereign byoc <action>    # deploy + manage instances on a Docker host YOU own, over SSH
 ```
 

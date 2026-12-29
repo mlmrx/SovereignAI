@@ -6,8 +6,8 @@ import { distillConversationMemories } from './memory-extract.js';
  * for the Arrival experience and the Mind view where the user watches
  * memories ignite as they're extracted.
  *
- * Same contract as the CLI sweep: sequential (one model call per
- * conversation, progress stays readable, local providers aren't flooded),
+ * Same contract as the CLI sweep: sequential (one conversation at a
+ * time, so progress stays readable, local providers aren't flooded),
  * idempotent (a swept conversation is marked distilled_at even when nothing
  * durable was found), and honest about failure (the first provider error
  * stops the run and is reported; the conversation that failed is NOT marked,
