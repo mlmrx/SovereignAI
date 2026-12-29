@@ -114,6 +114,8 @@ function populate(store) {
     conversation_id: conversation.id,
     role: 'user',
     content: `${c('messages', 'content')} the heron nests by the reservoir`,
+    // What a tool turn stores beside the reply (ADR-33): the model's own search words.
+    tool_calls: JSON.stringify([{ name: 'search_documents', args: { query: c('messages', 'tool_calls') }, ok: true, summary: '1 excerpt' }]),
   });
   store.importMessage({
     conversation_id: imported.id,

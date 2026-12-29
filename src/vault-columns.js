@@ -30,7 +30,8 @@ import { SEALED_PREFIX } from './vault.js';
 export const PROTECTED_COLUMNS = {
   personas: ['name', 'description', 'system_prompt'],
   conversations: ['title'],
-  messages: ['content'],
+  // tool_calls (ADR-33) holds the model's search words and one-line summaries of what it found.
+  messages: ['content', 'tool_calls'],
   memories: ['content'],
   life_records: ['merchant', 'amount', 'currency', 'subject', 'sender', 'excerpt'],
   documents: ['name'],
@@ -86,6 +87,7 @@ export const PLAIN_COLUMNS = {
     temperature: 'a sampling setting, not text',
     use_memory: FLAG,
     use_knowledge: FLAG,
+    use_tools: FLAG,
     created_at: TIMESTAMP,
     updated_at: TIMESTAMP,
   },
