@@ -800,11 +800,18 @@ test('a local endpoint is never masked: the same settings, the real words on the
 });
 
 test('memory written by a remote model: the prompt leaves masked and the stored facts are the real ones', async () => {
-  const remote = stubRemoteEngine((body) =>
-    body.messages.at(-1).content.includes('Imported conversation')
+  // Writing memory is two calls when a proposed fact overlaps what is already
+  // known (ADR-28): the extraction, then one reconcile call that quotes the
+  // overlapping memories. Both leave for the same remote host.
+  const isReconcile = (body) => body.messages.at(-1).content.startsWith('New fact 1:');
+  const remote = stubRemoteEngine((body) => {
+    if (isReconcile(body)) return { answer: '1: add\n' };
+    return body.messages.at(-1).content.includes('Imported conversation')
       ? { answer: '- [[TERM_1]] is moving the [[TERM_2]] team to Porto\n' }
-      : { answer: '- [[TERM_1]] moved [[TERM_2]] to Lisbon\n- [[TERM_1]] prefers trains to planes\n' }
-  );
+      : { answer: '- [[TERM_1]] moved [[TERM_2]] to Lisbon\n- [[TERM_1]] prefers trains to planes\n' };
+  });
+  const extractions = () => remote.requests.filter((request) => !isReconcile(request.body));
+  const reconciles = () => remote.requests.filter((request) => isReconcile(request.body));
   const t = await startTempApp(remoteMaskedConfig());
   try {
     const { store, config } = t.app;
@@ -819,9 +826,14 @@ test('memory written by a remote model: the prompt leaves masked and the stored 
       userMessage: `Ines Duarte moved Projeto Âncora to Lisbon; confirm to ${EMAIL}.`,
       assistantReply: 'Noted for Ines Duarte.',
     });
-    assert.equal(remote.requests.length, 1);
-    assertNothingPrivate(remote.requests[0].raw, 'the extraction request');
-    assert.match(remote.requests[0].body.messages.at(-1).content, /Already known:\n- \[\[TERM_1\]\] prefers trains to planes\n\nExchange:\nUser: \[\[TERM_1\]\] moved \[\[TERM_2\]\] to Lisbon; confirm to \[\[EMAIL_1\]\]\./);
+    assert.equal(extractions().length, 1);
+    assertNothingPrivate(extractions()[0].raw, 'the extraction request');
+    // The new fact shares a name with a known note, so the note is quoted to
+    // the writer a second time, for the verdict: masked there as well.
+    assert.equal(reconciles().length, 1);
+    assertNothingPrivate(reconciles()[0].raw, 'the reconcile request');
+    assert.match(reconciles()[0].body.messages.at(-1).content, /^New fact 1: \[\[TERM_\d\]\] moved \[\[TERM_\d\]\] to Lisbon\nExisting memories for new fact 1:\n1\. \[\[TERM_\d\]\] prefers trains to planes$/);
+    assert.match(extractions()[0].body.messages.at(-1).content, /Already known:\n- \[\[TERM_1\]\] prefers trains to planes\n\nExchange:\nUser: \[\[TERM_1\]\] moved \[\[TERM_2\]\] to Lisbon; confirm to \[\[EMAIL_1\]\]\./);
     const afterExtract = store.listMemories();
     assert.deepEqual(
       afterExtract.map((m) => m.content),
@@ -837,8 +849,8 @@ test('memory written by a remote model: the prompt leaves masked and the stored 
     store.addMessage({ conversation_id: conversation.id, role: 'assistant', content: 'Understood.' });
     const added = await distillConversationMemories({ store, config, conversation, messages: store.listMessages(conversation.id) });
     assert.deepEqual(added, ['Ines Duarte is moving the Projeto Âncora team to Porto']);
-    assertNothingPrivate(remote.requests[1].raw, 'the distillation request');
-    assert.match(remote.requests[1].body.messages.at(-1).content, /Imported conversation "\[\[TERM_1\]\] \/ \[\[TERM_2\]\] move"/, 'the title leaves masked too');
+    assertNothingPrivate(extractions()[1].raw, 'the distillation request');
+    assert.match(extractions()[1].body.messages.at(-1).content, /Imported conversation "\[\[TERM_1\]\] \/ \[\[TERM_2\]\] move"/, 'the title leaves masked too');
     const all = store.listMemories().map((m) => m.content);
     assert.equal(all.at(-1), 'Ines Duarte is moving the Projeto Âncora team to Porto');
     assert.ok(all.every((content) => !content.includes('[[')), 'no placeholder is ever stored as memory');
@@ -853,9 +865,10 @@ test('memory written by a remote model: the prompt leaves masked and the stored 
       userMessage: `${'x'.repeat(1995)} Ines Duarte agreed.`,
       assistantReply: 'Noted.',
     });
-    assertNothingPrivate(remote.requests[2].raw, 'the extraction request with a cut message');
-    assert.ok(!remote.requests[2].raw.toLowerCase().includes('ines'), 'not even the first name the cut would have left');
-    assert.match(remote.requests[2].body.messages.at(-1).content, /User: x{1995} \nAssistant: Noted\./);
+    assertNothingPrivate(extractions()[2].raw, 'the extraction request with a cut message');
+    assert.ok(!extractions()[2].raw.toLowerCase().includes('ines'), 'not even the first name the cut would have left');
+    for (const request of remote.requests) assertNothingPrivate(request.raw, 'every request the writer received');
+    assert.match(extractions()[2].body.messages.at(-1).content, /User: x{1995} \nAssistant: Noted\./);
   } finally {
     remote.restore();
     await t.close();

@@ -171,8 +171,8 @@ test('a contradicting fact supersedes the old one, which stays on record and sto
 
   const persona = store.createPersona({ name: 'Reader', system_prompt: 'Be exact.', use_memory: true, use_knowledge: false });
   const request = await assembleChatRequest({ store, config, personaId: persona.id, message: 'What is my rent?' });
-  assert.match(request.system, /1400 euros/);
-  assert.doesNotMatch(request.system, /1200 euros/, 'the stale value must not sit in context beside the current one');
+  assert.match(request.outgoing.system, /1400 euros/);
+  assert.doesNotMatch(request.outgoing.system, /1200 euros/, 'the stale value must not sit in context beside the current one');
   assert.ok(!request.memories.some((m) => m.id === 'rent-old'));
 });
 
@@ -519,17 +519,17 @@ test('a small store is sent whole, oldest first, each note with its date', async
   const request = await assembleChatRequest({ store, config: configFor('openai', 'http://127.0.0.1:9'), personaId: persona.id, message: 'Tell me about bees.' });
 
   assert.ok(
-    request.system.endsWith(
+    request.outgoing.system.endsWith(
       'Relevant long-term notes the user asked you to remember. They are listed oldest first, each with the date it was recorded; ' +
         'a later note is newer and wins when two disagree:\n' +
         '- [2026-01-05] The user lives in Berlin.\n' +
         '- [2026-03-12] The user keeps bees on the allotment.\n' +
         '- [2026-06-30] The user moved to Lisbon.'
     ),
-    request.system
+    request.outgoing.system
   );
   assert.deepEqual(request.memories.map((m) => [m.id, m.date]), [['a', '2026-01-05'], ['b', '2026-03-12'], ['c', '2026-06-30']], 'no ranking: the query matched only the middle note');
-  assert.doesNotMatch(request.system, /Hamburg/, 'a superseded note is never sent');
+  assert.doesNotMatch(request.outgoing.system, /Hamburg/, 'a superseded note is never sent');
 });
 
 test('over the budget, notes are ranked by relevance, importance and recency — then read in time order', () => {

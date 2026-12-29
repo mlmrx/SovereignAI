@@ -190,7 +190,7 @@ test('the provider passes the cached prompt count through only when the engine r
 
 test('contextCut speaks only when the engine counted the whole prompt and still read under 60% of a large one', () => {
   // 12,000 characters of content: an estimate of exactly 3,000 tokens.
-  const large = { system: 's'.repeat(4000), messages: [{ role: 'user', content: 'u'.repeat(8000) }] };
+  const large = { outgoing: { system: 's'.repeat(4000), messages: [{ role: 'user', content: 'u'.repeat(8000) }] } };
   assert.equal(outgoingTotals(large).approxTokens, 3000);
 
   assert.deepEqual(contextCut(large, { input_tokens: 1700, cached_input_tokens: 0 }), { sentApprox: 3000, engineCounted: 1700 });
@@ -215,10 +215,10 @@ test('contextCut speaks only when the engine counted the whole prompt and still 
   assert.equal(contextCut(large, undefined), null);
 
   // 8,000 characters: an estimate of exactly 2,000, which is not "above 2,000".
-  const small = { system: '', messages: [{ role: 'user', content: 'u'.repeat(8000) }] };
+  const small = { outgoing: { system: '', messages: [{ role: 'user', content: 'u'.repeat(8000) }] } };
   assert.equal(outgoingTotals(small).approxTokens, 2000);
   assert.equal(contextCut(small, { input_tokens: 10, cached_input_tokens: 0 }), null, 'a short prompt is never called cut');
-  const justOver = { system: '', messages: [{ role: 'user', content: 'u'.repeat(8004) }] };
+  const justOver = { outgoing: { system: '', messages: [{ role: 'user', content: 'u'.repeat(8004) }] } };
   assert.deepEqual(contextCut(justOver, { input_tokens: 10, cached_input_tokens: 0 }), { sentApprox: 2001, engineCounted: 10 });
 });
 
