@@ -134,6 +134,7 @@
       counts: { personas: personas.length, conversations: conversations.length, documents: documents.length, memories: current().length, training_projects: 1 },
       defaults: { provider: 'ollama', model: 'gemma4:e4b' },
       setupComplete: true,
+      encryptedAtRest: false,
     },
     '/api/config': {
       name: 'Atlas', host: '127.0.0.1', port: 4321, authToken: '••••••••',

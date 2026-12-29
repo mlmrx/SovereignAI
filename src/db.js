@@ -5,6 +5,8 @@ import { newId, now, tightenPermissions } from './util.js';
 import { normalizeModelRecipe } from './model-recipes.js';
 import { appendLedger, memoryTrail } from './ledger.js';
 import { buildManifest } from './portability.js';
+import { VaultError, VaultLockedError, openVault } from './vault.js';
+import { openColumns, sealColumns } from './vault-columns.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS personas (
@@ -207,18 +209,50 @@ CREATE TRIGGER IF NOT EXISTS ledger_imported_no_update BEFORE UPDATE ON ledger_i
 BEGIN SELECT RAISE(ABORT, 'an imported ledger is read-only'); END;
 CREATE TRIGGER IF NOT EXISTS ledger_imported_no_delete BEFORE DELETE ON ledger_imported
 BEGIN SELECT RAISE(ABORT, 'an imported ledger is read-only'); END;
+CREATE TABLE IF NOT EXISTS vault (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  format TEXT NOT NULL,
+  cipher TEXT NOT NULL,
+  kdf TEXT NOT NULL,
+  kdf_n INTEGER NOT NULL,
+  kdf_r INTEGER NOT NULL,
+  kdf_p INTEGER NOT NULL,
+  salt TEXT NOT NULL,
+  wrapped_key TEXT NOT NULL,
+  key_check TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  rewrapped_at TEXT
+);
 `;
 
-export function openDb(dataDir) {
+/**
+ * Open the workspace database. `vault` is the opened vault (src/vault.js)
+ * of a workspace that is encrypted at rest (ADR-32): see `unlockVault`. A
+ * workspace whose `vault` table holds a row is not opened without it.
+ */
+export function openDb(dataDir, { vault = null } = {}) {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   tightenPermissions(dataDir, 0o700);
   const dbFile = path.join(dataDir, 'sovereign.db');
   const db = new DatabaseSync(dbFile);
   db.exec('PRAGMA busy_timeout = 5000;');
+  // The vault row is the truth about whether this workspace is encrypted, not
+  // a config key: a copied database cannot be "switched off" by editing a
+  // file. The check comes before the schema is touched and before any other
+  // statement, so a refused open has read nothing protected and written
+  // nothing.
+  let activeVault;
+  try {
+    activeVault = vaultFor(db, vault);
+  } catch (err) {
+    db.close();
+    throw err;
+  }
   // "Deletion is deletion" must hold at the byte level too: zero freed pages
   // so struck memories and purged rows don't linger as recoverable residue.
-  // (WAL frames still recycle on their own schedule; full at-rest protection
-  // remains the OS disk encryption documented in docs/SOVEREIGNTY.md.)
+  // (WAL frames still recycle on their own schedule. Sealing what is stored
+  // is the vault's job when it is on; operating-system disk encryption
+  // covers what the vault leaves readable. See docs/OPERATIONS.md.)
   db.exec('PRAGMA secure_delete = ON;');
   // Keep enforcement enabled for compatible/future schemas. The current
   // tables predate FK clauses, so Store methods still own manual cascades.
@@ -229,6 +263,9 @@ export function openDb(dataDir) {
   // act. They are not a lock: anyone who can write the database file can drop
   // a trigger first, which is why integrity rests on the hash chain and on a
   // checkpoint kept elsewhere (see src/ledger.js), not on them.
+  //
+  // The `vault` table is created empty for every workspace; "sovereign vault
+  // on" is what puts the one row in it.
   db.exec(SCHEMA);
   ensureColumn(db, 'training_examples', 'reviewed', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'training_runs', 'submission_consent', "TEXT NOT NULL DEFAULT '{}'");
@@ -280,7 +317,54 @@ export function openDb(dataDir) {
   for (const file of [dbFile, `${dbFile}-wal`, `${dbFile}-shm`]) {
     if (fs.existsSync(file)) tightenPermissions(file, 0o600);
   }
-  return new Store(db);
+  return new Store(db, activeVault);
+}
+
+function vaultRowOf(db) {
+  // A database made before the vault existed has no such table yet.
+  const table = db.prepare("SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'vault'").get();
+  return table ? (db.prepare('SELECT * FROM vault WHERE id = 1').get() ?? null) : null;
+}
+
+function vaultFor(db, vault) {
+  const row = vaultRowOf(db);
+  if (!row) return null;
+  if (!vault) throw new VaultLockedError();
+  if (vault.keyCheck !== row.key_check) {
+    throw new VaultError("The key supplied belongs to a different vault, not this workspace's. Nothing was opened.");
+  }
+  return vault;
+}
+
+/**
+ * The stored vault row of the workspace in `dataDir`, or null when it is not
+ * encrypted at rest (or does not exist yet). Reads through a read-only
+ * connection and needs no passphrase: the row holds the wrapped key and how
+ * to derive its wrapping key, never the key itself.
+ */
+export function readVaultRow(dataDir) {
+  const dbFile = path.join(dataDir, 'sovereign.db');
+  if (!fs.existsSync(dbFile)) return null;
+  const db = new DatabaseSync(dbFile, { readOnly: true });
+  try {
+    db.exec('PRAGMA busy_timeout = 5000;');
+    return vaultRowOf(db);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * The opened vault for `openDb`, or null when the workspace is not encrypted.
+ * Throws VaultLockedError when it is and no passphrase was given, and
+ * VaultPassphraseError when the passphrase is wrong; either way nothing has
+ * been read or written.
+ */
+export function unlockVault(dataDir, passphrase) {
+  const row = readVaultRow(dataDir);
+  if (!row) return null;
+  if (typeof passphrase !== 'string' || !passphrase) throw new VaultLockedError();
+  return openVault(row, passphrase);
 }
 
 /**
@@ -302,14 +386,74 @@ function ensureColumn(db, table, column, definition) {
 }
 
 export class Store {
-  constructor(db) {
+  constructor(db, vault = null) {
     this.db = db;
+    // The opened vault when this workspace is encrypted at rest, else null.
+    // It holds the data key in a private field; nothing here can print it.
+    this.vault = vault;
+    this.vaultCheckedAt = null;
     this.knowledgeRevision = 0;
     // Mirrors config `ledger.enabled`; whoever opens the store with a config
     // in hand (the server, the MCP bridge, the CLI) sets it. A store opened
     // bare records, which is the config default.
     this.ledgerEnabled = true;
     this.conversationRevision = 0;
+  }
+
+  // ---- The vault (ADR-32) ----
+  //
+  // Every method below that writes a protected column (src/vault-columns.js)
+  // passes its row through sealRow first, and every method that reads one
+  // passes what SQLite returned through openRow or openRows. With the vault
+  // off all three hand back what they were given.
+
+  /** Whether this workspace is encrypted at rest. */
+  get encryptedAtRest() {
+    return this.vault !== null;
+  }
+
+  /** A copy of `row` with its protected columns sealed, ready to bind. The caller's row stays readable. */
+  sealRow(table, row) {
+    this.assertVaultUnchanged();
+    return this.vault ? sealColumns(this.vault, table, row) : row;
+  }
+
+  /** `row` (or undefined) as SQLite returned it, with its protected columns opened. */
+  openRow(table, row) {
+    this.assertVaultUnchanged();
+    return this.vault && row ? openColumns(this.vault, table, row) : row;
+  }
+
+  openRows(table, rows) {
+    this.assertVaultUnchanged();
+    if (this.vault) for (const row of rows) openColumns(this.vault, table, row);
+    return rows;
+  }
+
+  /**
+   * Refuse to go on when ANOTHER process turned the vault on or off, or
+   * re-keyed it, while this one was running. Without this a server or an MCP
+   * bridge left running through "sovereign vault on" would keep writing rows
+   * unsealed, and one left running through "vault off" then "vault on" would
+   * seal new rows under a key that no longer exists. `PRAGMA data_version`
+   * moves only when another connection commits, so the row is re-read only
+   * then. LIMIT: the check and the write that follows are two statements, so
+   * a change committed in the instant between them is not caught until the
+   * next call; "vault on" and "vault off" also refuse to run while a server
+   * answers, and a build from before the vault has no such check at all.
+   */
+  assertVaultUnchanged() {
+    this.dataVersionQuery ??= this.db.prepare('PRAGMA data_version');
+    const version = Number(this.dataVersionQuery.get().data_version);
+    if (version === this.vaultCheckedAt) return;
+    const row = this.db.prepare('SELECT key_check FROM vault WHERE id = 1').get();
+    if ((row?.key_check ?? null) !== (this.vault?.keyCheck ?? null)) {
+      throw new VaultError(
+        'Encryption at rest was turned on, turned off or re-keyed for this workspace by another process while this one was running. ' +
+          'Nothing more is read or written here: stop this process and start it again.'
+      );
+    }
+    this.vaultCheckedAt = version;
   }
 
   // `memories` counts current memories only: superseded ones are kept on
@@ -373,11 +517,11 @@ export class Store {
 
   // ---- Personas ----
   listPersonas() {
-    return this.db.prepare('SELECT * FROM personas ORDER BY created_at').all();
+    return this.openRows('personas', this.db.prepare('SELECT * FROM personas ORDER BY created_at').all());
   }
 
   getPersona(id) {
-    return this.db.prepare('SELECT * FROM personas WHERE id = ?').get(id);
+    return this.openRow('personas', this.db.prepare('SELECT * FROM personas WHERE id = ?').get(id));
   }
 
   createPersona(p) {
@@ -400,7 +544,7 @@ export class Store {
         `INSERT INTO personas (id, name, description, system_prompt, provider, model, temperature, use_memory, use_knowledge, use_tools, created_at, updated_at)
          VALUES (:id, :name, :description, :system_prompt, :provider, :model, :temperature, :use_memory, :use_knowledge, :use_tools, :created_at, :updated_at)`
       )
-      .run(row);
+      .run(this.sealRow('personas', row));
     return this.getPersona(row.id);
   }
 
@@ -426,7 +570,7 @@ export class Store {
          model=:model, temperature=:temperature, use_memory=:use_memory, use_knowledge=:use_knowledge, use_tools=:use_tools, updated_at=:updated_at
          WHERE id=:id`
       )
-      .run(row);
+      .run(this.sealRow('personas', row));
     return this.getPersona(id);
   }
 
@@ -441,25 +585,26 @@ export class Store {
 
   // ---- Conversations ----
   listConversations() {
-    return this.db.prepare('SELECT * FROM conversations ORDER BY updated_at DESC').all();
+    return this.openRows('conversations', this.db.prepare('SELECT * FROM conversations ORDER BY updated_at DESC').all());
   }
 
   getConversation(id) {
-    return this.db.prepare('SELECT * FROM conversations WHERE id = ?').get(id);
+    return this.openRow('conversations', this.db.prepare('SELECT * FROM conversations WHERE id = ?').get(id));
   }
 
   createConversation({ persona_id, title = '' }) {
     const row = { id: newId(), persona_id: persona_id ?? null, title, created_at: now(), updated_at: now() };
     this.db
       .prepare('INSERT INTO conversations (id, persona_id, title, created_at, updated_at) VALUES (:id, :persona_id, :title, :created_at, :updated_at)')
-      .run(row);
+      .run(this.sealRow('conversations', row));
     this.conversationRevision++;
     return this.getConversation(row.id);
   }
 
   touchConversation(id, title) {
     if (title !== undefined) {
-      this.db.prepare('UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?').run(title, now(), id);
+      const sealed = this.sealRow('conversations', { id, title });
+      this.db.prepare('UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?').run(sealed.title, now(), id);
     } else {
       this.db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(now(), id);
     }
@@ -467,7 +612,8 @@ export class Store {
   }
 
   renameConversation(id, title) {
-    const result = this.db.prepare('UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?').run(title, now(), id);
+    const sealed = this.sealRow('conversations', { id, title });
+    const result = this.db.prepare('UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?').run(sealed.title, now(), id);
     this.conversationRevision++;
     return result.changes ? this.getConversation(id) : null;
   }
@@ -485,9 +631,8 @@ export class Store {
   /** Idempotency check for chat-history import: has this external conversation already been imported? */
   findConversationByExternalId(sourcePlatform, externalId) {
     if (!sourcePlatform || !externalId) return null;
-    return (
-      this.db.prepare('SELECT * FROM conversations WHERE source_platform = ? AND external_id = ?').get(sourcePlatform, externalId) ?? null
-    );
+    const row = this.db.prepare('SELECT * FROM conversations WHERE source_platform = ? AND external_id = ?').get(sourcePlatform, externalId);
+    return this.openRow('conversations', row) ?? null;
   }
 
   /**
@@ -512,7 +657,7 @@ export class Store {
         `INSERT INTO conversations (id, persona_id, title, created_at, updated_at, external_id, source_platform)
          VALUES (:id, :persona_id, :title, :created_at, :updated_at, :external_id, :source_platform)`
       )
-      .run(row);
+      .run(this.sealRow('conversations', row));
     this.conversationRevision++;
     return this.getConversation(row.id);
   }
@@ -556,7 +701,7 @@ export class Store {
     const where = redo
       ? 'WHERE source_platform IS NOT NULL'
       : 'WHERE source_platform IS NOT NULL AND distilled_at IS NULL';
-    return this.db.prepare(`SELECT * FROM conversations ${where} ORDER BY created_at, rowid`).all();
+    return this.openRows('conversations', this.db.prepare(`SELECT * FROM conversations ${where} ORDER BY created_at, rowid`).all());
   }
 
   markConversationDistilled(id) {
@@ -566,11 +711,14 @@ export class Store {
 
   // ---- Messages ----
   listMessages(conversationId) {
-    return this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at, rowid').all(conversationId);
+    return this.openRows(
+      'messages',
+      this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at, rowid').all(conversationId)
+    );
   }
 
   getMessage(id) {
-    return this.db.prepare('SELECT * FROM messages WHERE id = ?').get(id) ?? null;
+    return this.openRow('messages', this.db.prepare('SELECT * FROM messages WHERE id = ?').get(id)) ?? null;
   }
 
   countMessages() {
@@ -587,12 +735,13 @@ export class Store {
    * bodies.
    */
   listRecentMessages(limit) {
-    return this.db
+    const rows = this.db
       .prepare(
         `SELECT id, conversation_id, role, content, created_at FROM messages
          WHERE rowid IN (SELECT rowid FROM messages ORDER BY created_at DESC, rowid DESC LIMIT ?)`
       )
       .all(limit);
+    return this.openRows('messages', rows);
   }
 
   addMessage(m) {
@@ -615,7 +764,7 @@ export class Store {
         `INSERT INTO messages (id, conversation_id, role, content, provider, model, model_digest, tokens_in, tokens_out, created_at, tool_calls)
          VALUES (:id, :conversation_id, :role, :content, :provider, :model, :model_digest, :tokens_in, :tokens_out, :created_at, :tool_calls)`
       )
-      .run(row);
+      .run(this.sealRow('messages', row));
     this.conversationRevision++;
     return row;
   }
@@ -639,7 +788,7 @@ export class Store {
         `INSERT INTO messages (id, conversation_id, role, content, provider, model, model_digest, tokens_in, tokens_out, created_at)
          VALUES (:id, :conversation_id, :role, :content, :provider, :model, :model_digest, :tokens_in, :tokens_out, :created_at)`
       )
-      .run(row);
+      .run(this.sealRow('messages', row));
     this.conversationRevision++;
     return row;
   }
@@ -647,7 +796,7 @@ export class Store {
   // ---- Memories (long-term notes) ----
   /** Every memory, current and superseded — the Memory view and the export show all of it. */
   listMemories() {
-    return this.db.prepare('SELECT * FROM memories ORDER BY created_at').all();
+    return this.openRows('memories', this.db.prepare('SELECT * FROM memories ORDER BY created_at').all());
   }
 
   /**
@@ -657,17 +806,17 @@ export class Store {
    */
   listActiveMemories({ limit } = {}) {
     if (limit === undefined) {
-      return this.db.prepare('SELECT * FROM memories WHERE valid_to IS NULL ORDER BY created_at, rowid').all();
+      return this.openRows('memories', this.db.prepare('SELECT * FROM memories WHERE valid_to IS NULL ORDER BY created_at, rowid').all());
     }
     const bounded = Math.max(1, Math.min(10_000, Number(limit) || 1000));
-    return this.db
+    const newest = this.db
       .prepare('SELECT * FROM memories WHERE valid_to IS NULL ORDER BY created_at DESC, rowid DESC LIMIT ?')
-      .all(bounded)
-      .reverse();
+      .all(bounded);
+    return this.openRows('memories', newest).reverse();
   }
 
   getMemory(id) {
-    return this.db.prepare('SELECT * FROM memories WHERE id = ?').get(id) ?? null;
+    return this.openRow('memories', this.db.prepare('SELECT * FROM memories WHERE id = ?').get(id)) ?? null;
   }
 
   addMemory(
@@ -696,16 +845,17 @@ export class Store {
         `INSERT INTO memories (id, content, created_at, origin, source_conversation_id, updated_at, author_provider, author_model, valid_to, superseded_by, importance)
          VALUES (:id, :content, :created_at, :origin, :source_conversation_id, :updated_at, :author_provider, :author_model, :valid_to, :superseded_by, :importance)`
       )
-      .run(row);
+      .run(this.sealRow('memories', row));
     appendLedger(this, 'memory.add', { id: row.id, origin, authorProvider, authorModel });
     return row;
   }
 
   updateMemory(id, content) {
-    const result = this.db.prepare('UPDATE memories SET content = ?, updated_at = ? WHERE id = ?').run(content, now(), id);
+    const sealed = this.sealRow('memories', { id, content });
+    const result = this.db.prepare('UPDATE memories SET content = ?, updated_at = ? WHERE id = ?').run(sealed.content, now(), id);
     if (!result.changes) return null;
     appendLedger(this, 'memory.edit', { id });
-    return this.db.prepare('SELECT * FROM memories WHERE id = ?').get(id);
+    return this.getMemory(id);
   }
 
   /**
@@ -775,11 +925,10 @@ export class Store {
   // ---- Life records (extracted from imported life data, e.g. email) ----
   findLifeRecordByExternal(sourcePlatform, externalId, kind) {
     if (!externalId) return null;
-    return (
-      this.db
-        .prepare('SELECT * FROM life_records WHERE source_platform = ? AND external_id = ? AND kind = ?')
-        .get(sourcePlatform, externalId, kind) ?? null
-    );
+    const row = this.db
+      .prepare('SELECT * FROM life_records WHERE source_platform = ? AND external_id = ? AND kind = ?')
+      .get(sourcePlatform, externalId, kind);
+    return this.openRow('life_records', row) ?? null;
   }
 
   addLifeRecord(record) {
@@ -808,14 +957,15 @@ export class Store {
         `INSERT INTO life_records (id, kind, merchant, amount, currency, occurred_at, renews_at, confidence, source_platform, external_id, subject, sender, excerpt, created_at)
          VALUES (:id, :kind, :merchant, :amount, :currency, :occurred_at, :renews_at, :confidence, :source_platform, :external_id, :subject, :sender, :excerpt, :created_at)`
       )
-      .run(row);
+      .run(this.sealRow('life_records', row));
     return row;
   }
 
   listLifeRecords({ kind } = {}) {
-    return kind
+    const rows = kind
       ? this.db.prepare('SELECT * FROM life_records WHERE kind = ? ORDER BY occurred_at, rowid').all(kind)
       : this.db.prepare('SELECT * FROM life_records ORDER BY occurred_at, rowid').all();
+    return this.openRows('life_records', rows);
   }
 
   deleteLifeRecord(id) {
@@ -824,7 +974,7 @@ export class Store {
 
   // ---- Documents & chunks (knowledge base) ----
   listDocuments() {
-    return this.db.prepare('SELECT * FROM documents ORDER BY created_at DESC').all();
+    return this.openRows('documents', this.db.prepare('SELECT * FROM documents ORDER BY created_at DESC').all());
   }
 
   addDocument({ name, size, chunks, embedded }) {
@@ -832,10 +982,18 @@ export class Store {
     const result = atomic(this.db, () => {
       this.db
         .prepare('INSERT INTO documents (id, name, size, chunk_count, embedded, created_at) VALUES (:id, :name, :size, :chunk_count, :embedded, :created_at)')
-        .run(doc);
-      const insert = this.db.prepare('INSERT INTO chunks (id, document_id, idx, content, embedding) VALUES (?, ?, ?, ?, ?)');
+        .run(this.sealRow('documents', doc));
+      const insert = this.db.prepare('INSERT INTO chunks (id, document_id, idx, content, embedding) VALUES (:id, :document_id, :idx, :content, :embedding)');
       for (let i = 0; i < chunks.length; i++) {
-        insert.run(newId(), doc.id, i, chunks[i].content, chunks[i].embedding ? JSON.stringify(chunks[i].embedding) : null);
+        insert.run(
+          this.sealRow('chunks', {
+            id: newId(),
+            document_id: doc.id,
+            idx: i,
+            content: chunks[i].content,
+            embedding: chunks[i].embedding ? JSON.stringify(chunks[i].embedding) : null,
+          })
+        );
       }
       return doc;
     });
@@ -856,41 +1014,51 @@ export class Store {
     return result;
   }
 
+  // The document name is attached here, not selected through the join: a
+  // sealed name opens only as documents.name of its own row, so it is read
+  // (and opened) by listDocuments and matched to each chunk by id. The join
+  // stays, so a chunk whose document is gone is still left out.
   listAllChunks() {
-    return this.db
+    const names = new Map(this.listDocuments().map((document) => [document.id, document.name]));
+    const rows = this.db
       .prepare(
-        `SELECT chunks.id, chunks.document_id, chunks.idx, chunks.content, chunks.embedding, documents.name AS document_name
+        `SELECT chunks.id, chunks.document_id, chunks.idx, chunks.content, chunks.embedding
          FROM chunks JOIN documents ON documents.id = chunks.document_id`
       )
       .all();
+    for (const row of this.openRows('chunks', rows)) row.document_name = names.get(row.document_id);
+    return rows;
   }
 
   // ---- Model Studio recipes ----
   listModelRecipes() {
-    return this.db
-      .prepare('SELECT * FROM model_recipes ORDER BY updated_at DESC, rowid DESC')
-      .all()
-      .map(modelRecipeFromRow);
+    return this.openRows('model_recipes', this.db.prepare('SELECT * FROM model_recipes ORDER BY updated_at DESC, rowid DESC').all()).map(
+      modelRecipeFromRow
+    );
   }
 
   listModelRecipeSummaries() {
-    return this.db.prepare(
+    const rows = this.db.prepare(
       `SELECT id, title, name, base, quantize, created_at, updated_at, last_built_at
        FROM model_recipes
        ORDER BY updated_at DESC, rowid DESC`
     ).all();
+    return this.openRows('model_recipes', rows);
   }
 
   getModelRecipe(id) {
-    const row = this.db.prepare('SELECT * FROM model_recipes WHERE id = ?').get(id);
+    const row = this.openRow('model_recipes', this.db.prepare('SELECT * FROM model_recipes WHERE id = ?').get(id));
     return row ? modelRecipeFromRow(row) : null;
   }
 
+  // `name` is the one piece of a recipe that stays plain when the vault is
+  // on (src/vault-columns.js), which is what lets SQL find it and the unique
+  // index refuse a second recipe of the same name.
   findModelRecipeByName(name) {
     const row = this.db
       .prepare('SELECT * FROM model_recipes WHERE name = ? COLLATE NOCASE LIMIT 1')
       .get(name);
-    return row ? modelRecipeFromRow(row) : null;
+    return row ? modelRecipeFromRow(this.openRow('model_recipes', row)) : null;
   }
 
   createModelRecipe(recipe) {
@@ -909,7 +1077,7 @@ export class Store {
         `INSERT INTO model_recipes
          (id, title, name, base, system, parameters, template, license, messages, quantize, created_at, updated_at, last_built_at)
          VALUES (:id, :title, :name, :base, :system, :parameters, :template, :license, :messages, :quantize, :created_at, :updated_at, :last_built_at)`
-      ).run(row);
+      ).run(this.sealRow('model_recipes', row));
     } catch (err) {
       rethrowModelRecipeNameConflict(err, normalized.name);
     }
@@ -938,7 +1106,7 @@ export class Store {
          template=:template, license=:license, messages=:messages, quantize=:quantize,
          updated_at=:updated_at, last_built_at=:last_built_at
          WHERE id=:id`
-      ).run(updateRow);
+      ).run(this.sealRow('model_recipes', updateRow));
     } catch (err) {
       rethrowModelRecipeNameConflict(err, normalized.name);
     }
@@ -964,29 +1132,16 @@ export class Store {
     const stamp = now();
     let result;
     if (expected) {
+      // "Is the recipe still what was built?" used to be one UPDATE with the
+      // comparison in its WHERE clause. Most of a recipe is sealed when the
+      // vault is on, and SQL cannot compare sealed text, so the row is read,
+      // opened and compared here, under the write lock from the read to the
+      // update so that nothing can change in between.
       const snapshot = modelRecipeToRow(normalizeModelRecipe(expected));
-      result = this.db.prepare(
-        `UPDATE model_recipes SET last_built_at = :stamp, updated_at = :stamp
-         WHERE id = :id
-           AND name = :expected_name
-           AND base = :expected_base
-           AND system = :expected_system
-           AND parameters = :expected_parameters
-           AND template = :expected_template
-           AND license = :expected_license
-           AND messages = :expected_messages
-           AND quantize IS :expected_quantize`
-      ).run({
-        stamp,
-        id,
-        expected_name: snapshot.name,
-        expected_base: snapshot.base,
-        expected_system: snapshot.system,
-        expected_parameters: snapshot.parameters,
-        expected_template: snapshot.template,
-        expected_license: snapshot.license,
-        expected_messages: snapshot.messages,
-        expected_quantize: snapshot.quantize,
+      result = immediate(this.db, () => {
+        const current = this.openRow('model_recipes', this.db.prepare('SELECT * FROM model_recipes WHERE id = ?').get(id));
+        if (!current || MODEL_RECIPE_BUILD_COLUMNS.some((column) => current[column] !== snapshot[column])) return { changes: 0 };
+        return this.db.prepare('UPDATE model_recipes SET last_built_at = ?, updated_at = ? WHERE id = ?').run(stamp, stamp, id);
       });
     } else {
       result = this.db
@@ -1002,17 +1157,18 @@ export class Store {
 
   // ---- Fine-Tuning Studio ----
   listTrainingProjects() {
-    return this.db.prepare(
+    const rows = this.db.prepare(
       `SELECT p.*,
         (SELECT COUNT(*) FROM training_examples e WHERE e.project_id = p.id AND e.included = 1) AS example_count,
         (SELECT COUNT(*) FROM training_datasets d WHERE d.project_id = p.id) AS dataset_count,
         (SELECT COUNT(*) FROM training_runs r WHERE r.project_id = p.id) AS run_count
        FROM training_projects p ORDER BY p.updated_at DESC, p.rowid DESC`
-    ).all().map(trainingProjectFromRow);
+    ).all();
+    return this.openRows('training_projects', rows).map(trainingProjectFromRow);
   }
 
   getTrainingProject(id) {
-    const row = this.db.prepare('SELECT * FROM training_projects WHERE id = ?').get(id);
+    const row = this.openRow('training_projects', this.db.prepare('SELECT * FROM training_projects WHERE id = ?').get(id));
     return row ? trainingProjectFromRow(row) : null;
   }
 
@@ -1035,7 +1191,7 @@ export class Store {
       `INSERT INTO training_projects
        (id,title,goal,base_model,target_persona_id,method,status,consent,source_conversations,created_at,updated_at)
        VALUES (:id,:title,:goal,:base_model,:target_persona_id,:method,:status,:consent,:source_conversations,:created_at,:updated_at)`
-    ).run(row);
+    ).run(this.sealRow('training_projects', row));
     return this.getTrainingProject(row.id);
   }
 
@@ -1054,7 +1210,7 @@ export class Store {
       `UPDATE training_projects SET title=:title,goal=:goal,base_model=:base_model,
        target_persona_id=:target_persona_id,method=:method,status=:status,consent=:consent,
        source_conversations=:source_conversations,updated_at=:updated_at WHERE id=:id`
-    ).run(updateRow);
+    ).run(this.sealRow('training_projects', updateRow));
     return this.getTrainingProject(id);
   }
 
@@ -1063,11 +1219,12 @@ export class Store {
   }
 
   listTrainingExamples(projectId) {
-    return this.db.prepare('SELECT * FROM training_examples WHERE project_id = ? ORDER BY created_at, rowid').all(projectId).map(trainingExampleFromRow);
+    const rows = this.db.prepare('SELECT * FROM training_examples WHERE project_id = ? ORDER BY created_at, rowid').all(projectId);
+    return this.openRows('training_examples', rows).map(trainingExampleFromRow);
   }
 
   getTrainingExample(id) {
-    const row = this.db.prepare('SELECT * FROM training_examples WHERE id = ?').get(id);
+    const row = this.openRow('training_examples', this.db.prepare('SELECT * FROM training_examples WHERE id = ?').get(id));
     return row ? trainingExampleFromRow(row) : null;
   }
 
@@ -1081,14 +1238,14 @@ export class Store {
       );
       for (const example of examples) {
         const stamp = now();
-        insert.run(trainingExampleToRow({
+        insert.run(this.sealRow('training_examples', trainingExampleToRow({
           ...example,
           id: example.id ?? newId(),
           project_id: projectId,
           included: example.included ?? 1,
           created_at: example.created_at ?? stamp,
           updated_at: example.updated_at ?? stamp,
-        }));
+        })));
       }
       this.updateTrainingProject(projectId, {
         status: 'review',
@@ -1107,17 +1264,18 @@ export class Store {
     this.db.prepare(
       `UPDATE training_examples SET system=:system,user=:user,assistant=:assistant,provenance=:provenance,
        included=:included,reviewed=:reviewed,risk_flags=:risk_flags,content_hash=:content_hash,updated_at=:updated_at WHERE id=:id`
-    ).run(updateRow);
+    ).run(this.sealRow('training_examples', updateRow));
     this.updateTrainingProject(existing.project_id, { status: 'review' });
     return this.getTrainingExample(id);
   }
 
   listTrainingDatasets(projectId) {
-    return this.db.prepare('SELECT * FROM training_datasets WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId).map(trainingDatasetFromRow);
+    const rows = this.db.prepare('SELECT * FROM training_datasets WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);
+    return this.openRows('training_datasets', rows).map(trainingDatasetFromRow);
   }
 
   getTrainingDataset(id) {
-    const row = this.db.prepare('SELECT * FROM training_datasets WHERE id = ?').get(id);
+    const row = this.openRow('training_datasets', this.db.prepare('SELECT * FROM training_datasets WHERE id = ?').get(id));
     return row ? trainingDatasetFromRow(row) : null;
   }
 
@@ -1133,17 +1291,18 @@ export class Store {
       `INSERT INTO training_datasets
        (id,project_id,format,hash,manifest,train_jsonl,eval_jsonl,train_count,eval_count,consent,approved_at,created_at)
        VALUES (:id,:project_id,:format,:hash,:manifest,:train_jsonl,:eval_jsonl,:train_count,:eval_count,:consent,:approved_at,:created_at)`
-    ).run(row);
+    ).run(this.sealRow('training_datasets', row));
     this.updateTrainingProject(dataset.project_id, { status: 'approved' });
     return this.getTrainingDataset(row.id);
   }
 
   listTrainingRuns(projectId) {
-    return this.db.prepare('SELECT * FROM training_runs WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId).map(trainingRunFromRow);
+    const rows = this.db.prepare('SELECT * FROM training_runs WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);
+    return this.openRows('training_runs', rows).map(trainingRunFromRow);
   }
 
   getTrainingRun(id) {
-    const row = this.db.prepare('SELECT * FROM training_runs WHERE id = ?').get(id);
+    const row = this.openRow('training_runs', this.db.prepare('SELECT * FROM training_runs WHERE id = ?').get(id));
     return row ? trainingRunFromRow(row) : null;
   }
 
@@ -1177,7 +1336,7 @@ export class Store {
         evaluation_decision,evaluation_notes,deployed_persona_id,created_at,updated_at,completed_at,deployed_at)
        VALUES (:id,:project_id,:dataset_id,:endpoint,:remote_job_id,:status,:progress,:stage,:hyperparameters,:submission_consent,:metrics,:artifact,:error,
         :evaluation_decision,:evaluation_notes,:deployed_persona_id,:created_at,:updated_at,:completed_at,:deployed_at)`
-    ).run(row);
+    ).run(this.sealRow('training_runs', row));
     this.updateTrainingProject(run.project_id, { status: row.status });
     return this.getTrainingRun(row.id);
   }
@@ -1192,26 +1351,31 @@ export class Store {
        stage=:stage,hyperparameters=:hyperparameters,submission_consent=:submission_consent,metrics=:metrics,artifact=:artifact,error=:error,
        evaluation_decision=:evaluation_decision,evaluation_notes=:evaluation_notes,deployed_persona_id=:deployed_persona_id,
        updated_at=:updated_at,completed_at=:completed_at,deployed_at=:deployed_at WHERE id=:id`
-    ).run(updateRow);
+    ).run(this.sealRow('training_runs', updateRow));
     this.updateTrainingProject(existing.project_id, { status: row.status === 'succeeded' && row.deployed_at ? 'deployed' : row.status });
     return this.getTrainingRun(id);
   }
 
   // ---- Export / import (data portability) ----
+  // The archive is the same whether or not the vault is on: every protected
+  // value is opened here, so what leaves is plaintext exactly as before and
+  // the vault row itself is never part of it. Sealing an archive is what
+  // "sovereign export --encrypt" is for.
   exportAll() {
+    const all = (table, order) => this.openRows(table, this.db.prepare(`SELECT * FROM ${table}${order}`).all());
     return {
       personas: this.listPersonas(),
       conversations: this.listConversations(),
-      messages: this.db.prepare('SELECT * FROM messages ORDER BY created_at, rowid').all(),
+      messages: all('messages', ' ORDER BY created_at, rowid'),
       memories: this.listMemories(),
-      life_records: this.db.prepare('SELECT * FROM life_records ORDER BY created_at, rowid').all(),
+      life_records: all('life_records', ' ORDER BY created_at, rowid'),
       documents: this.listDocuments(),
-      chunks: this.db.prepare('SELECT * FROM chunks').all(),
+      chunks: all('chunks', ''),
       model_recipes: this.listModelRecipes(),
       training_projects: this.listTrainingProjects().map(({ example_count, dataset_count, run_count, ...project }) => project),
-      training_examples: this.db.prepare('SELECT * FROM training_examples ORDER BY created_at, rowid').all().map(trainingExampleFromRow),
-      training_datasets: this.db.prepare('SELECT * FROM training_datasets ORDER BY created_at, rowid').all().map(trainingDatasetFromRow),
-      training_runs: this.db.prepare('SELECT * FROM training_runs ORDER BY created_at, rowid').all().map(trainingRunFromRow),
+      training_examples: all('training_examples', ' ORDER BY created_at, rowid').map(trainingExampleFromRow),
+      training_datasets: all('training_datasets', ' ORDER BY created_at, rowid').map(trainingDatasetFromRow),
+      training_runs: all('training_runs', ' ORDER BY created_at, rowid').map(trainingRunFromRow),
       // The activity ledger travels with the workspace, row for row as stored:
       // `data` stays the canonical JSON string each hash was computed over.
       ledger: this.db.prepare('SELECT seq, at, kind, data, prev_hash, hash FROM ledger ORDER BY seq').all(),
@@ -1276,7 +1440,8 @@ export class Store {
         const rows = validated[table];
         if (!rows) continue;
         const stmt = this.db.prepare(sql);
-        for (const row of rows) stmt.run(row);
+        // An archive is plaintext; with the vault on each row is sealed as it lands.
+        for (const row of rows) stmt.run(this.sealRow(table, row));
         counts[table] = rows.length;
       }
       const parked = parkImportedLedgers(this.db, validated, archiveDigest);
@@ -1329,6 +1494,32 @@ function atomic(db, action) {
       db.exec(`RELEASE SAVEPOINT ${savepoint}`);
     } catch {
       // Preserve the original failure.
+    }
+    throw err;
+  }
+}
+
+/**
+ * As `atomic`, but takes the write lock before the first read, so that what
+ * `action` reads cannot be changed by another connection before it writes.
+ * Inside a transaction the caller already owns, a savepoint does the same.
+ */
+export function immediate(db, action) {
+  try {
+    db.exec('BEGIN IMMEDIATE');
+  } catch (err) {
+    if (!/within a transaction/i.test(err?.message ?? '')) throw err;
+    return atomic(db, action);
+  }
+  try {
+    const result = action();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Preserve the original failure; the connection may itself have failed.
     }
     throw err;
   }
@@ -2005,6 +2196,9 @@ function modelRecipeFromRow(row) {
     messages: JSON.parse(row.messages),
   };
 }
+
+// What a build is made from: a recipe counts as built only while none of these has changed.
+const MODEL_RECIPE_BUILD_COLUMNS = ['name', 'base', 'system', 'parameters', 'template', 'license', 'messages', 'quantize'];
 
 function modelRecipeBuildSignature(recipe) {
   return JSON.stringify({

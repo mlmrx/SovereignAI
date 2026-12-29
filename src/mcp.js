@@ -10,7 +10,8 @@
 import path from 'node:path';
 import readline from 'node:readline';
 import { loadConfig, VERSION } from './config.js';
-import { openDb } from './db.js';
+import { openDb, unlockVault } from './db.js';
+import { PASSPHRASE_ENV } from './vault.js';
 import { seedPersonas } from './personas.js';
 import { chunkText } from './rag/chunker.js';
 import { retrieve, embedTexts } from './rag/retriever.js';
@@ -89,9 +90,14 @@ const TOOLS = [
   },
 ];
 
-export async function runMcpServer(rootDir) {
+// stdin and stdout carry the protocol, so this process can never ask for a
+// passphrase: a workspace that is encrypted at rest (ADR-32) is opened with
+// `vault` when the caller has one, else with SOVEREIGN_PASSPHRASE from the
+// environment the MCP client started it with, and refused otherwise.
+export async function runMcpServer(rootDir, { vault } = {}) {
   const config = loadConfig(rootDir);
-  const store = openDb(path.join(rootDir, 'data'));
+  const dataDir = path.join(rootDir, 'data');
+  const store = openDb(dataDir, { vault: vault ?? unlockVault(dataDir, process.env[PASSPHRASE_ENV]) });
   // What this bridge does on the person's behalf (a memory added, a document
   // saved, a turn sent to a remote provider) goes on the same ledger as the
   // web UI's, through the same Store methods and handleChat.

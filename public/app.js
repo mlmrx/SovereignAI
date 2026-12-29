@@ -2027,6 +2027,11 @@ async function loadSettings() {
   $('#cfg-mask-enabled').checked = Boolean(mask.enabled);
   $('#cfg-mask-terms').value = (mask.terms || []).join('\n');
   for (const box of $$('[data-mask-pattern]')) box.checked = (mask.patterns || []).includes(box.dataset.maskPattern);
+  // Shown, never set: encryption at rest is turned on and off at the command
+  // line, and no route takes a passphrase.
+  const sealed = Boolean(state.status?.encryptedAtRest);
+  $('#vault-on-note').hidden = !sealed;
+  $('#vault-off-note').hidden = sealed;
   renderPersonaEditor();
   state.settingsLoaded = true;
   markSettingsDirty(false);
