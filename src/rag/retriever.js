@@ -26,7 +26,7 @@ export function coverageTerms(query) {
 // A term is covered by a token when they are equal, or when one is a prefix
 // of the other and the shorter is at least four letters — so "renew" finds
 // "renews" and "renewal" without a stemmer, and "lease" does not find "least".
-function covers(token, term) {
+export function covers(token, term) {
   if (token === term) return true;
   const short = token.length < term.length ? token : term;
   const long = short === token ? term : token;

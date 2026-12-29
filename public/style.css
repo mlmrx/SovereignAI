@@ -283,6 +283,21 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .conversation-action.delete:hover { color: var(--danger); }
 .conversation-action .icon { width: 13px; height: 13px; }
 .history-empty { padding: 18px 10px; color: var(--muted); font-size: 12px; text-align: center; }
+.history-empty p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.conversation-results { margin: 10px 0; }
+.conversation-result { margin: 0 0 8px; padding: 3px; border-radius: 8px; }
+.conversation-result.active { background: var(--surface-2); box-shadow: inset 2px 0 var(--accent); }
+.conversation-result-open, .conversation-hit { display: block; border: 0; background: none; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.conversation-result-open { width: 100%; padding: 6px 7px 4px; border-radius: 6px; }
+.conversation-result-title { display: block; color: var(--text); font-size: 12px; font-weight: 600; line-height: 1.35; }
+.conversation-result-date { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; }
+.conversation-hit { width: calc(100% - 7px); margin: 2px 0 2px 7px; padding: 5px 7px 6px 9px; border-left: 2px solid var(--border); border-radius: 0 6px 6px 0; color: var(--text-soft); font-size: 11px; line-height: 1.45; }
+.conversation-result-open:hover, .conversation-hit:hover { background: var(--surface); }
+.conversation-hit:hover { border-left-color: var(--accent); }
+.conversation-hit-role { display: block; color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.conversation-hit mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding: 0 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.conversation-results-note { margin: 10px 8px 4px; color: var(--muted); font-size: 10px; line-height: 1.4; }
+.conversation-results .conversation-search-clear { margin: 0 3px; }
 .ownership-note { display: flex; gap: 9px; align-items: flex-start; padding: 10px 7px 2px; border-top: 1px solid var(--border); color: var(--muted); font-size: 10px; line-height: 1.4; }
 .ownership-note .icon { width: 15px; height: 15px; margin-top: 1px; color: var(--local); }
 .ownership-note strong { color: var(--text-soft); font-weight: 600; }
@@ -443,6 +458,11 @@ textarea { resize: vertical; line-height: 1.5; }
 .prompt-card span { font-size: 12px; }
 .prompt-card .icon { width: 14px; color: var(--accent); }
 .message { position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; margin: 0 auto 24px; }
+/* The message a search result led to: lit for a moment, then let go. The class is removed by script, so with motion reduced it simply appears and disappears. */
+.message { border-radius: 10px; transition: background-color 500ms ease, box-shadow 500ms ease; }
+.message.message-found { background-color: var(--accent-soft); box-shadow: 0 0 0 8px var(--accent-soft), 0 0 0 9px var(--accent-border); }
+.message:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 8px; }
+@media (prefers-reduced-motion: reduce) { .message { transition: none; } }
 .message-avatar { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--accent-bright); font-size: 11px; font-weight: 800; }
 .message.user { max-width: 760px; grid-template-columns: minmax(0, auto); justify-content: end; }
 .message.user .message-avatar { display: none; }

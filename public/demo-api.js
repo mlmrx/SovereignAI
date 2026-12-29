@@ -52,7 +52,24 @@
     { id: 'c-5', persona_id: 'p-scribe', title: 'Draft: letter to the insurer', created_at: ago(6), updated_at: ago(6), distilled_at: null },
   ];
 
+  const said = (id, conversation_id, role, content, days) => ({ id, conversation_id, role, content, provider: role === 'assistant' ? 'ollama' : null, model: role === 'assistant' ? 'gemma4:e4b' : null, model_digest: role === 'assistant' ? 'sha256:46e0c10c039e' : null, tokens_in: null, tokens_out: null, created_at: ago(days) });
   const messages = {
+    'c-1': [
+      said('x-3', 'c-1', 'user', 'From now on, keep answers short and put the reasoning underneath, so I can skip it when I am in a hurry.', 40),
+      said('x-4', 'c-1', 'assistant', 'Understood: the answer first, in a sentence or two, then the reasoning below it. I have kept that as a memory, so it holds in every conversation and not only this one.', 40),
+    ],
+    'c-2': [
+      said('x-5', 'c-2', 'user', 'What is left on the release checklist for 0.5? I ship on Windows 11 and test against WSL Ubuntu before every release.', 33),
+      said('x-6', 'c-2', 'assistant', 'Three items are open: run the full suite under WSL Ubuntu, rebuild the Windows installer, and read the export format notes against the changelog. The suite is the slow one, so start there.', 33),
+    ],
+    'c-3': [
+      said('x-7', 'c-3', 'user', 'Fixed or variable on the mortgage — walk me through it one more time.', 30),
+      said('x-8', 'c-3', 'assistant', 'On the offer you uploaded, the variable rate stays cheaper unless the base rate passes 5%. You decided in March to keep the mortgage variable and to revisit at that point; nothing in the offer has changed since.', 30),
+    ],
+    'c-5': [
+      said('x-9', 'c-5', 'user', 'Draft a letter to the insurer asking why the annual premium went up.', 6),
+      said('x-10', 'c-5', 'assistant', 'A first draft:\n\nDear Shield Insurance,\n\nI am writing about policy SH-40192. The annual premium on this year\'s renewal notice is higher than last year\'s, and the notice does not say why. Please send a breakdown of the change and confirm the renewal date.\n\nYours faithfully', 6),
+    ],
     'c-4': [
       { id: 'x-1', conversation_id: 'c-4', role: 'user', content: 'When does the studio lease renew, and how long is the notice window?', provider: null, model: null, model_digest: null, tokens_in: null, tokens_out: null, created_at: ago(23) },
       { id: 'x-2', conversation_id: 'c-4', role: 'assistant', content: 'It renews every March, and the notice window is 60 days — so the last useful date to give notice is the end of December.\n\nThat comes from clause 14 of studio-lease-2026.pdf, which I have indexed; the renewal date also matches a reminder that arrived in your inbox import.', provider: 'ollama', model: 'gemma4:e4b', model_digest: 'sha256:46e0c10c039e', tokens_in: 2210, tokens_out: 96, created_at: ago(23) },
@@ -306,6 +323,62 @@
     };
   }
 
+  /* Search across conversations, answered the way the server answers it: a
+     real term match over this fixture's own conversations and messages, in
+     the server's response shape. Smaller than the server's on purpose — a
+     dozen messages need no BM25 index, so order here is coverage of the
+     typed terms and then the title, and the excerpt is a window around the
+     first match rather than the densest sentence. What counts as a term and
+     as a match follows the server: three letters or more, not a filler
+     word, equal or a prefix form of at least four letters. */
+  const FILLER = new Set(['the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'any', 'can', 'her', 'was', 'one', 'our', 'out', 'has', 'had', 'his', 'how', 'its', 'let', 'may', 'she', 'too', 'use', 'who', 'why', 'did', 'does', 'from', 'have', 'into', 'more', 'most', 'that', 'than', 'them', 'then', 'they', 'this', 'what', 'when', 'where', 'which', 'while', 'with', 'will', 'would', 'your', 'about', 'there', 'these', 'those', 'should', 'could']);
+  const wordsOf = (text) => String(text || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 1);
+  const covers = (word, term) => word === term || (Math.min(word.length, term.length) >= 4 && (word.startsWith(term) || term.startsWith(word)));
+
+  function excerpt(content, terms) {
+    const text = String(content).replace(/\s+/g, ' ').trim();
+    if (text.length <= 240) return text;
+    const lower = text.toLowerCase();
+    const first = terms.map((term) => lower.indexOf(term)).filter((at) => at >= 0).sort((a, b) => a - b)[0] || 0;
+    const from = Math.max(0, Math.min(first - 80, text.length - 240));
+    return text.slice(from, from + 240).trim();
+  }
+
+  function searchConversations(query, limit) {
+    const terms = [...new Set(wordsOf(query).filter((word) => word.length >= 3 && !FILLER.has(word)))];
+    if (!terms.length) return { query, terms, searched: 0, truncated: false, results: [] };
+    const covered = (text) => { const words = wordsOf(text); return terms.filter((term) => words.some((word) => covers(word, term))); };
+    const found = [];
+    for (const conversation of conversations) {
+      const inTitle = covered(conversation.title);
+      const hits = (messages[conversation.id] || [])
+        .map((message) => ({ message, terms: covered(message.content) }))
+        .filter((hit) => hit.terms.length)
+        .sort((a, b) => b.terms.length - a.terms.length)
+        .slice(0, 3);
+      if (!hits.length && !inTitle.length) continue;
+      found.push({
+        rank: hits.length ? 1 + hits[0].terms.length / terms.length + (inTitle.length ? 0.15 : 0) : inTitle.length / terms.length,
+        group: {
+          conversationId: conversation.id,
+          title: conversation.title,
+          updatedAt: conversation.updated_at,
+          personaId: conversation.persona_id,
+          ...(conversation.source_platform ? { sourcePlatform: conversation.source_platform } : {}),
+          hits: hits.map((hit) => ({ messageId: hit.message.id, role: hit.message.role, createdAt: hit.message.created_at, focus: excerpt(hit.message.content, hit.terms), terms: hit.terms })),
+        },
+      });
+    }
+    found.sort((a, b) => b.rank - a.rank);
+    return {
+      query,
+      terms,
+      searched: Object.values(messages).reduce((count, list) => count + list.length, 0),
+      truncated: false,
+      results: found.slice(0, limit).map((entry) => entry.group),
+    };
+  }
+
   const REFUSED = 'Not in the demo — this page has no server behind it. Run the real thing and it works.';
   const realFetch = window.fetch.bind(window);
 
@@ -324,6 +397,14 @@
     if (method === 'GET') {
       const table = FIXTURES();
       if (table[path]) return json(table[path]);
+      // Before the single-conversation match below, which would otherwise
+      // take "search" for a conversation id.
+      if (path === '/api/conversations/search') {
+        const asked = new URLSearchParams(url.split('?')[1] || '');
+        const query = (asked.get('q') || '').trim();
+        if (!query) return json({ error: 'q is required' }, 400);
+        return json(searchConversations(query, Math.min(50, Math.max(1, Number(asked.get('limit')) || 20))));
+      }
       const conversation = path.match(/^\/api\/conversations\/(.+)$/);
       if (conversation) {
         const found = conversations.find((c) => c.id === conversation[1]) || conversations[0];

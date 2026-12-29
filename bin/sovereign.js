@@ -54,6 +54,12 @@ Commands:
                    Sweep imported conversations for durable memories using
                    your configured model (one model call per conversation;
                    idempotent — swept conversations are skipped unless --redo)
+  search <query> [--limit N] [--json]
+                   Search every conversation, imported history included, by
+                   keyword — on this machine, no model call. Prints each
+                   matching conversation (title, date) and the passages that
+                   match (role, date, excerpt); --json prints the same result
+                   as JSON. Words are matched, not meanings.
   byoc <action>    Deploy and manage instances on a Docker host you own,
                    over SSH ("sovereign byoc help" for details)
   help             Show this help
@@ -130,6 +136,11 @@ try {
     case 'import-email': {
       if (wantsHelp(args)) console.log(HELP);
       else await importEmailCommand(args);
+      break;
+    }
+    case 'search': {
+      if (wantsHelp(args)) console.log(HELP);
+      else await searchCommand(args);
       break;
     }
     case 'byoc': {
@@ -402,6 +413,64 @@ async function runDistillation(store, config, { limit, redo = false } = {}) {
     console.log(`  ✓ [${done}/${conversations.length}] ${label} — ${facts.length ? `${facts.length} new memor${facts.length === 1 ? 'y' : 'ies'}` : 'nothing durable'}`);
   }
   console.log(`Done: ${added} new memor${added === 1 ? 'y' : 'ies'} distilled from ${done} conversation${done === 1 ? '' : 's'}. Review them in the Memory view.`);
+}
+
+async function searchCommand(argv) {
+  const { searchConversations, MAX_RESULT_LIMIT, MAX_QUERY_CHARS } = await import('../src/conversation-search.js');
+  const usage = 'Usage: sovereign search <query> [--limit N] [--json]';
+  const flags = { _: [], json: false };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--json') flags.json = true;
+    else if (arg === '--limit') {
+      const value = argv[++i];
+      if (!/^\d+$/.test(value ?? '') || Number(value) < 1 || Number(value) > MAX_RESULT_LIMIT) {
+        throw new CliError(`--limit requires an integer from 1 to ${MAX_RESULT_LIMIT}`);
+      }
+      flags.limit = Number(value);
+    } else if (arg.startsWith('--')) throw new CliError(`Unknown search option: ${arg}`);
+    else flags._.push(arg);
+  }
+  const query = flags._.join(' ').trim();
+  if (!query) throw new CliError(usage);
+  if (query.length > MAX_QUERY_CHARS) throw new CliError(`The query is too long: at most ${MAX_QUERY_CHARS} characters`);
+
+  // Its own connection and its own index, built for this one run: nothing is
+  // kept between invocations, so on a very large history each search waits
+  // for the build (the running server keeps its index; this command cannot
+  // borrow it).
+  const { openDb } = await import('../src/db.js');
+  const store = openDb(path.join(rootDir, 'data'));
+  try {
+    const result = searchConversations({ store, query, limit: flags.limit });
+    if (flags.json) console.log(JSON.stringify(result, null, 2));
+    else printConversationSearch(result);
+  } finally {
+    store.close();
+  }
+}
+
+// Titles and excerpts are text from past chats and imports, so they go
+// through oneLine: a stored escape sequence must not repaint the terminal.
+function printConversationSearch({ query, terms, searched, truncated, results }) {
+  if (!terms.length) {
+    console.log('Nothing to search for: use at least one word of three letters or more.');
+    return;
+  }
+  const bound = truncated ? ` Only the ${searched} most recent messages were searched; older history was not.` : '';
+  if (!results.length) {
+    console.log(`No conversation matches "${oneLine(query)}" (${searched} message${searched === 1 ? '' : 's'} searched).${bound}`);
+    return;
+  }
+  console.log(`${results.length} conversation${results.length === 1 ? '' : 's'} match${results.length === 1 ? 'es' : ''} "${oneLine(query)}" (${searched} message${searched === 1 ? '' : 's'} searched).${bound}`);
+  for (const group of results) {
+    const origin = group.sourcePlatform ? `  ·  imported from ${oneLine(group.sourcePlatform)}` : '';
+    console.log(`\n${oneLine(group.title) || 'Untitled conversation'}  ·  ${String(group.updatedAt ?? '').slice(0, 10)}${origin}`);
+    if (!group.hits.length) console.log('  (the title matches; no message does)');
+    for (const hit of group.hits) {
+      console.log(`  ${oneLine(hit.role)} (${String(hit.createdAt ?? '').slice(0, 10)}): ${oneLine(hit.focus)}`);
+    }
+  }
 }
 
 async function importEmailCommand(argv) {
