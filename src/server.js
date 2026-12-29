@@ -36,6 +36,7 @@ import { buildExport, isEncryptedExport, recordExport, verifyExportManifest } fr
 import { LEDGER_KINDS, appendLedger, ledgerHead, listLedger, memoryTrail, verifyLedger } from './ledger.js';
 import { buildPortfolio } from './portfolio.js';
 import { handleDistill } from './distill.js';
+import { searchConversations, DEFAULT_RESULT_LIMIT, MAX_RESULT_LIMIT, MAX_QUERY_CHARS } from './conversation-search.js';
 import { subscriptionAudit, upcomingRenewals } from './life/insights.js';
 import {
   TRAINING_DATASET_SCHEMA,
@@ -177,6 +178,25 @@ export function createApp(rootDir, { env = process.env, hardware } = {}) {
 
   // ---- conversations ----
   route('GET', '/api/conversations', async () => store.listConversations());
+  // Search across every conversation: keyword matching on this machine, no
+  // model call. Registered before /api/conversations/:id on purpose — routes
+  // match in registration order, and ":id" would otherwise answer "search"
+  // with "Conversation not found". (The price: a conversation whose id is
+  // literally "search", possible only through a hand-edited import, cannot be
+  // fetched by GET.)
+  route('GET', '/api/conversations/search', async ({ query }) => {
+    const q = typeof query.q === 'string' ? query.q.trim() : '';
+    if (!q) throw new HttpError(400, 'q is required');
+    if (q.length > MAX_QUERY_CHARS) throw new HttpError(400, `q must be at most ${MAX_QUERY_CHARS} characters`);
+    let limit = DEFAULT_RESULT_LIMIT;
+    if (query.limit !== undefined) {
+      limit = Number(query.limit);
+      if (!/^\d+$/.test(query.limit) || limit < 1 || limit > MAX_RESULT_LIMIT) {
+        throw new HttpError(400, `limit must be an integer from 1 to ${MAX_RESULT_LIMIT}`);
+      }
+    }
+    return searchConversations({ store, query: q, limit });
+  });
   route('GET', '/api/conversations/:id', async ({ params }) => {
     const conversation = store.getConversation(params.id);
     if (!conversation) throw new HttpError(404, 'Conversation not found');

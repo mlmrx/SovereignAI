@@ -283,6 +283,7 @@ export class Store {
     // in hand (the server, the MCP bridge, the CLI) sets it. A store opened
     // bare records, which is the config default.
     this.ledgerEnabled = true;
+    this.conversationRevision = 0;
   }
 
   getCounts() {
@@ -325,6 +326,21 @@ export class Store {
   getKnowledgeVersion() {
     const external = Number(this.db.prepare('PRAGMA data_version').get().data_version);
     return `${this.knowledgeRevision}:${external}`;
+  }
+
+  /**
+   * Cheap change signal for anything derived from conversations and messages
+   * (the conversation search index). Two halves, because neither is enough
+   * alone: the counter is bumped by every method here that writes or deletes
+   * a conversation or a message, and `PRAGMA data_version` moves when ANOTHER
+   * connection commits to the same file (the CLI importing while the server
+   * runs) but never for this connection's own writes. data_version is
+   * file-wide, so an outside write to any table also reads as a change — the
+   * index is then rebuilt once more than strictly needed, never once less.
+   */
+  getConversationVersion() {
+    const external = Number(this.db.prepare('PRAGMA data_version').get().data_version);
+    return `${this.conversationRevision}:${external}`;
   }
 
   // ---- Personas ----
@@ -385,10 +401,12 @@ export class Store {
   }
 
   deletePersona(id) {
-    return atomic(this.db, () => {
+    const result = atomic(this.db, () => {
       this.db.prepare('UPDATE conversations SET persona_id = NULL WHERE persona_id = ?').run(id);
       return this.db.prepare('DELETE FROM personas WHERE id = ?').run(id);
     });
+    this.conversationRevision++;
+    return result;
   }
 
   // ---- Conversations ----
@@ -405,6 +423,7 @@ export class Store {
     this.db
       .prepare('INSERT INTO conversations (id, persona_id, title, created_at, updated_at) VALUES (:id, :persona_id, :title, :created_at, :updated_at)')
       .run(row);
+    this.conversationRevision++;
     return this.getConversation(row.id);
   }
 
@@ -414,10 +433,12 @@ export class Store {
     } else {
       this.db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(now(), id);
     }
+    this.conversationRevision++;
   }
 
   renameConversation(id, title) {
     const result = this.db.prepare('UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?').run(title, now(), id);
+    this.conversationRevision++;
     return result.changes ? this.getConversation(id) : null;
   }
 
@@ -427,6 +448,7 @@ export class Store {
       return this.db.prepare('DELETE FROM conversations WHERE id = ?').run(id);
     });
     if (result.changes) appendLedger(this, 'conversation.delete', { id });
+    this.conversationRevision++;
     return result;
   }
 
@@ -461,6 +483,7 @@ export class Store {
          VALUES (:id, :persona_id, :title, :created_at, :updated_at, :external_id, :source_platform)`
       )
       .run(row);
+    this.conversationRevision++;
     return this.getConversation(row.id);
   }
 
@@ -500,11 +523,38 @@ export class Store {
 
   markConversationDistilled(id) {
     this.db.prepare('UPDATE conversations SET distilled_at = ? WHERE id = ?').run(now(), id);
+    this.conversationRevision++;
   }
 
   // ---- Messages ----
   listMessages(conversationId) {
     return this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at, rowid').all(conversationId);
+  }
+
+  getMessage(id) {
+    return this.db.prepare('SELECT * FROM messages WHERE id = ?').get(id) ?? null;
+  }
+
+  countMessages() {
+    return Number(this.db.prepare('SELECT COUNT(*) AS n FROM messages').get().n);
+  }
+
+  /**
+   * The newest `limit` messages across every conversation, with only the
+   * columns the conversation search index reads. "Newest" is by each
+   * message's own timestamp, and imported history keeps the dates it had on
+   * the platform it came from — so when a workspace holds more than `limit`
+   * messages, the ones left out are the oldest by date, not the latest to
+   * arrive. The inner query sorts ids only, so the sort never carries message
+   * bodies.
+   */
+  listRecentMessages(limit) {
+    return this.db
+      .prepare(
+        `SELECT id, conversation_id, role, content, created_at FROM messages
+         WHERE rowid IN (SELECT rowid FROM messages ORDER BY created_at DESC, rowid DESC LIMIT ?)`
+      )
+      .all(limit);
   }
 
   addMessage(m) {
@@ -526,6 +576,7 @@ export class Store {
          VALUES (:id, :conversation_id, :role, :content, :provider, :model, :model_digest, :tokens_in, :tokens_out, :created_at)`
       )
       .run(row);
+    this.conversationRevision++;
     return row;
   }
 
@@ -549,6 +600,7 @@ export class Store {
          VALUES (:id, :conversation_id, :role, :content, :provider, :model, :model_digest, :tokens_in, :tokens_out, :created_at)`
       )
       .run(row);
+    this.conversationRevision++;
     return row;
   }
 
@@ -1127,6 +1179,7 @@ export class Store {
     });
     if ((counts.documents ?? 0) > 0 || (counts.chunks ?? 0) > 0) this.knowledgeRevision++;
     appendLedger(this, 'import', { digest: archiveDigest, tables: counts });
+    if ((counts.conversations ?? 0) > 0 || (counts.messages ?? 0) > 0) this.conversationRevision++;
     return counts;
   }
 

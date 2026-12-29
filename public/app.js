@@ -45,6 +45,10 @@ const state = {
   conversationPersonaId: null,
   conversationRequestId: 0,
   conversationListRequestId: 0,
+  // The search showing in place of the conversation list, or null: the
+  // server's answer ({ query, terms, searched, truncated, results }).
+  conversationSearch: null,
+  conversationSearchRequestId: 0,
   streaming: false,
   streamId: null,
   abortController: null,
@@ -574,6 +578,13 @@ async function loadConversations() {
     state.status.counts.conversations = state.conversations.length;
     renderDashboard();
   }
+  // Results on screen were found before whatever just changed the list. They
+  // are searched again only when one of them is gone (a deleted conversation
+  // must not stay clickable) — not after every reply, because each new
+  // message makes the server rebuild its index for the next search. A message
+  // sent since shows up the next time the field is searched.
+  const listed = new Set(conversations.map((conversation) => conversation.id));
+  if (state.conversationSearch?.results.some((group) => !listed.has(group.conversationId))) runConversationSearch();
 }
 
 function conversationGroup(value) {
@@ -588,10 +599,17 @@ function conversationGroup(value) {
 
 function renderConversationList() {
   const host = $('#conversation-list');
+  if (state.conversationSearch) {
+    renderConversationSearch(host, state.conversationSearch);
+    syncSidebarAccessibility();
+    return;
+  }
+  // Until the server answers, what was typed narrows the list by title — the
+  // instant feedback this field has always given.
   const query = $('#conversation-search').value.trim().toLowerCase();
   const visible = state.conversations.filter((item) => !query || (item.title || '').toLowerCase().includes(query));
   if (!visible.length) {
-    host.innerHTML = `<div class="history-empty">${query ? 'No conversations match your search.' : 'No conversations yet.'}</div>`;
+    host.innerHTML = `<div class="history-empty">${query ? 'Searching every conversation…' : 'No conversations yet.'}</div>`;
     syncSidebarAccessibility();
     return;
   }
@@ -622,7 +640,132 @@ function renderConversationList() {
   syncSidebarAccessibility();
 }
 
-$('#conversation-search').addEventListener('input', renderConversationList);
+/* Search across every conversation. The field above the list asks the server,
+   which matches the words typed against message text and titles — keyword
+   matching on this machine; no model sees the query. While a search is
+   showing, the list is replaced by results grouped by conversation; an empty
+   field brings the list back. Titles and excerpts come from past chats and
+   imports, so nothing reaches the DOM unescaped. Highlighting is the shared
+   highlightTerms: it lights words that start with a term, using ASCII word
+   boundaries, so a match in a non-Latin script is found and shown but may
+   not be lit. */
+let conversationSearchTimer = null;
+
+function announceConversationSearch(text) {
+  const status = $('#conversation-search-status');
+  // Re-rendering the same results must not make a screen reader repeat them.
+  if (status.textContent !== text) status.textContent = text;
+}
+
+async function runConversationSearch() {
+  clearTimeout(conversationSearchTimer);
+  const query = $('#conversation-search').value.trim();
+  const requestId = ++state.conversationSearchRequestId;
+  if (!query) {
+    state.conversationSearch = null;
+    announceConversationSearch('');
+    renderConversationList();
+    return;
+  }
+  let found;
+  try {
+    found = await api.get(`/api/conversations/search?q=${encodeURIComponent(query)}`);
+  } catch (error) {
+    found = { query, terms: [], searched: 0, truncated: false, results: [], error: error.message };
+  }
+  if (requestId !== state.conversationSearchRequestId) return;
+  state.conversationSearch = found;
+  renderConversationList();
+}
+
+function clearConversationSearch() {
+  clearTimeout(conversationSearchTimer);
+  state.conversationSearchRequestId++;
+  state.conversationSearch = null;
+  $('#conversation-search').value = '';
+  announceConversationSearch('');
+  renderConversationList();
+  // The control that was just used may be gone with the results.
+  $('#conversation-search').focus();
+}
+
+function conversationSearchGroups(found) {
+  // A title that contains what was typed is still a find when the server's
+  // word matching has nothing for it (two letters, or part of a word): this
+  // field filtered titles that way before it searched messages.
+  const needle = found.query.toLowerCase();
+  const listed = new Set(found.results.map((group) => group.conversationId));
+  const byTitle = state.conversations
+    .filter((conversation) => !listed.has(conversation.id) && (conversation.title || '').toLowerCase().includes(needle))
+    .map((conversation) => ({ conversationId: conversation.id, title: conversation.title, updatedAt: conversation.updated_at, personaId: conversation.persona_id, hits: [] }));
+  return [...found.results, ...byTitle];
+}
+
+function renderConversationSearch(host, found) {
+  const groups = conversationSearchGroups(found);
+  const clear = '<button class="text-btn conversation-search-clear" type="button">Clear search</button>';
+  const bound = found.truncated ? `Only the ${Number(found.searched).toLocaleString()} most recent messages were searched; older history was not.` : '';
+  if (found.error) {
+    host.innerHTML = `<div class="history-empty"><p>The search did not run: ${escapeHtml(found.error)}</p>${clear}</div>`;
+    announceConversationSearch('The search did not run.');
+  } else if (!groups.length) {
+    const reason = found.terms.length
+      ? `No conversation mentions “${escapeHtml(found.query)}”.`
+      : 'Nothing to search for yet: type a word of three letters or more.';
+    host.innerHTML = `<div class="history-empty"><p>${reason}</p>${bound ? `<p>${bound}</p>` : ''}${clear}</div>`;
+    announceConversationSearch(found.terms.length ? `No conversation mentions ${found.query}.` : 'Nothing to search for yet.');
+  } else {
+    const count = `${groups.length} conversation${groups.length === 1 ? '' : 's'} found`;
+    host.innerHTML = `
+      <section class="conversation-results" aria-label="Search results">
+        <div class="conversation-group-title">${count}</div>
+        ${groups.map((group) => `
+          <div class="conversation-result ${group.conversationId === state.conversationId ? 'active' : ''}">
+            <button class="conversation-result-open" type="button" data-id="${escapeHtml(group.conversationId)}"${group.conversationId === state.conversationId ? ' aria-current="true"' : ''}>
+              <span class="conversation-result-title">${escapeHtml(group.title || 'Untitled conversation')}</span>
+              <span class="conversation-result-date">${escapeHtml(formatDate(group.updatedAt))}${group.sourcePlatform ? ` · imported from ${escapeHtml(group.sourcePlatform)}` : ''}</span>
+            </button>
+            ${group.hits.map((hit) => `
+              <button class="conversation-hit" type="button" data-id="${escapeHtml(group.conversationId)}" data-message-id="${escapeHtml(hit.messageId)}">
+                <span class="conversation-hit-role">${hit.role === 'user' ? 'You' : hit.role === 'assistant' ? 'AI' : escapeHtml(hit.role)}</span>
+                <span class="conversation-hit-focus">${highlightTerms(hit.focus, hit.terms)}</span>
+              </button>`).join('')}
+          </div>`).join('')}
+        <p class="conversation-results-note">Keyword search on this machine: words are matched, not meanings.${bound ? ` ${bound}` : ''}</p>
+        ${clear}
+      </section>`;
+    announceConversationSearch(`${count} for ${found.query}.`);
+  }
+  $('.conversation-search-clear', host).addEventListener('click', clearConversationSearch);
+  $$('.conversation-result-open', host).forEach((button) => button.addEventListener('click', () => openConversation(button.dataset.id)));
+  $$('.conversation-hit', host).forEach((button) => button.addEventListener('click', () => {
+    openConversation(button.dataset.id, { messageId: button.dataset.messageId });
+  }));
+}
+
+$('#conversation-search').addEventListener('input', () => {
+  clearTimeout(conversationSearchTimer);
+  // An answer still on its way is for words that are no longer in the field.
+  state.conversationSearchRequestId++;
+  if (!$('#conversation-search').value.trim()) {
+    runConversationSearch();
+    return;
+  }
+  conversationSearchTimer = setTimeout(runConversationSearch, 200);
+  renderConversationList();
+});
+$('#conversation-search').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    runConversationSearch();
+  } else if (event.key === 'Escape' && (event.target.value || state.conversationSearch)) {
+    // Escape clears the search first; on a phone the next Escape closes the
+    // drawer, so this one must not reach the handler that does that.
+    event.preventDefault();
+    event.stopPropagation();
+    clearConversationSearch();
+  }
+});
 
 async function beginConversationRename(row) {
   const conversation = state.conversations.find((item) => item.id === row.dataset.id);
@@ -674,7 +817,24 @@ async function deleteConversation(id) {
   } catch (error) { toast(error.message, { type: 'error', title: 'Delete failed' }); }
 }
 
-async function openConversation(id) {
+// A message's place in the page, so a search result can lead to it. Only
+// messages loaded from the server carry one; a reply still streaming has no
+// id yet, and gets one the next time its conversation is opened.
+function messageDomId(id) {
+  return `message-${id}`;
+}
+
+function revealMessage(row) {
+  row.tabIndex = -1;
+  row.classList.add('message-found');
+  row.scrollIntoView({ block: 'center' });
+  // Focus follows the find, so a keyboard or screen-reader user lands on the
+  // message rather than at the top of the conversation.
+  row.focus({ preventScroll: true });
+  setTimeout(() => row.classList.remove('message-found'), 2600);
+}
+
+async function openConversation(id, { messageId = null } = {}) {
   const requestId = ++state.conversationRequestId;
   if (state.streaming) stopStreaming({ silent: true, abandon: true });
   try {
@@ -686,6 +846,7 @@ async function openConversation(id) {
     for (const message of conversation.messages || []) {
       addMessage(message.role === 'user' ? 'user' : 'assistant', message.content, {
         meta: message.model ? `${message.provider}/${message.model}` : '',
+        id: message.id,
       });
     }
     if (conversation.persona_id && state.personas.some((persona) => persona.id === conversation.persona_id)) {
@@ -695,7 +856,11 @@ async function openConversation(id) {
     updateRuntimeUI();
     showView('chat', { focus: true });
     renderConversationList();
-    requestAnimationFrame(() => { $('#messages').scrollTop = $('#messages').scrollHeight; });
+    requestAnimationFrame(() => {
+      const found = messageId ? document.getElementById(messageDomId(messageId)) : null;
+      if (found) revealMessage(found);
+      else $('#messages').scrollTop = $('#messages').scrollHeight;
+    });
   } catch (error) {
     if (requestId === state.conversationRequestId) toast(error.message, { type: 'error', title: 'Could not open conversation' });
   }
@@ -801,10 +966,11 @@ function renderEmptyChat() {
   }));
 }
 
-function addMessage(role, content, { meta = '', sources = [], streaming = false, error = false, retryText = '' } = {}) {
+function addMessage(role, content, { meta = '', sources = [], streaming = false, error = false, retryText = '', id = '' } = {}) {
   $('.chat-empty', messagesEl)?.remove();
   const row = document.createElement('article');
   row.className = `message ${role}${error ? ' error' : ''}`;
+  if (id) row.id = messageDomId(id);
   row.innerHTML = role === 'user'
     ? `<div class="message-content"><div class="message-bubble"></div></div>`
     : `<div class="message-avatar" aria-hidden="true">S</div><div class="message-content"><div class="message-role">${escapeHtml(activePersona()?.name || 'SovereignAI')}</div><div class="message-bubble"></div><div class="message-tools"></div></div>`;

@@ -6,6 +6,7 @@ SovereignAI ships a built-in **MCP server** (`sovereign mcp`, stdio, zero depend
 |---|---|
 | `ask_sovereign` | Ask through the configured persona, memory, knowledge, and model provider |
 | `search_knowledge` | Search your private knowledge base |
+| `search_conversations` | Search your past conversations, imported history included, by keyword; returns short excerpts (which the calling client then holds) |
 | `add_knowledge` | Save a document into the knowledge base |
 | `add_memory` | Store a long-term memory note |
 | `list_memories` | List memory notes |

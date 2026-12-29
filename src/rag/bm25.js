@@ -18,8 +18,11 @@ export class Bm25Index {
   /** @param {{id: string, text: string}[]} docs */
   constructor(docs) {
     this.docs = [];
-    this.df = new Map(); // term -> number of docs containing it
-    this.postings = new Map(); // term -> [doc index, term frequency][]
+    // term -> flat [doc index, term frequency, doc index, term frequency, …].
+    // One number array per term, not one small array per posting: an index
+    // over tens of thousands of messages holds millions of postings, and the
+    // pair-per-posting layout cost several times the memory for the same data.
+    this.postings = new Map();
     let totalLen = 0;
     for (const doc of docs) {
       const terms = tokenize(doc.text);
@@ -27,10 +30,9 @@ export class Bm25Index {
       for (const term of terms) tf.set(term, (tf.get(term) ?? 0) + 1);
       const docIndex = this.docs.length;
       for (const [term, count] of tf) {
-        this.df.set(term, (this.df.get(term) ?? 0) + 1);
-        const posting = this.postings.get(term) ?? [];
-        posting.push([docIndex, count]);
-        this.postings.set(term, posting);
+        let posting = this.postings.get(term);
+        if (!posting) this.postings.set(term, (posting = []));
+        posting.push(docIndex, count);
       }
       this.docs.push({ id: doc.id, len: terms.length });
       totalLen += terms.length;
@@ -39,7 +41,7 @@ export class Bm25Index {
   }
 
   idf(term) {
-    const n = this.df.get(term) ?? 0;
+    const n = (this.postings.get(term)?.length ?? 0) / 2; // documents containing the term
     return Math.log(1 + (this.docs.length - n + 0.5) / (n + 0.5));
   }
 
@@ -49,7 +51,10 @@ export class Bm25Index {
     const byDocument = new Map();
     for (const term of queryTerms) {
       const idf = this.idf(term);
-      for (const [docIndex, tf] of this.postings.get(term) ?? []) {
+      const posting = this.postings.get(term) ?? [];
+      for (let at = 0; at < posting.length; at += 2) {
+        const docIndex = posting[at];
+        const tf = posting[at + 1];
         const doc = this.docs[docIndex];
         const score = (idf * tf * (K1 + 1)) / (tf + K1 * (1 - B + (B * doc.len) / (this.avgLen || 1)));
         byDocument.set(docIndex, (byDocument.get(docIndex) ?? 0) + score);

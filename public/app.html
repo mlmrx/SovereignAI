@@ -108,9 +108,10 @@
     </div>
     <label class="search-field compact" for="conversation-search">
       <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-      <span class="sr-only">Search conversations</span>
-      <input id="conversation-search" type="search" placeholder="Search history" autocomplete="off" />
+      <span class="sr-only">Search every conversation, by keyword</span>
+      <input id="conversation-search" type="search" placeholder="Search every conversation" autocomplete="off" maxlength="2000" enterkeyhint="search" />
     </label>
+    <p id="conversation-search-status" class="sr-only" role="status" aria-live="polite"></p>
     <nav id="conversation-list" class="conversation-list" aria-label="Conversations"></nav>
 
     <div class="ownership-note">
