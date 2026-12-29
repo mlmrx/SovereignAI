@@ -51,6 +51,11 @@
     },
     {
       "@type": "Question",
+      "name": "How do I know what was sent to a remote provider?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Three ways. Before a send from the web app, the exact outgoing text is shown for approval. After it, the answer carries a receipt with the size and the destination host. And an activity ledger keeps a hash-chained record of every remote send: the host, the model, the size and the ids of the notes and documents carried, never the content. sovereign audit show prints it, and before you strike a memory the dialog lists the hosts it was already sent to. The limits: the ledger proves the record was not edited only against a signed checkpoint you keep somewhere else, embedding calls and eval runs made with --allow-remote are not recorded, and nothing can recall what a provider already received." }
+    },
+    {
+      "@type": "Question",
       "name": "Is SovereignAI open source?",
       "acceptedAnswer": { "@type": "Answer", "text": "No, and we do not claim to be. The core is fair source under FSL-1.1-MIT. You can read the code, self-host it, fork it, and use it internally without restriction; the only barred use is launching a competing commercial SovereignAI offering. Each release converts to the plain MIT license two years after it ships, so the code outlives the company." }
     },
@@ -58,6 +63,11 @@
       "@type": "Question",
       "name": "Which AI models can I use with it?",
       "acceptedAnswer": { "@type": "Answer", "text": "Local open-weight models are the default, through Ollama or any OpenAI-compatible server such as llama.cpp or vLLM. Frontier-class sparse mixture-of-experts models — gpt-oss-20b and gpt-oss-120b, Qwen4-35B-A3B, Gemma 4 26B-A4B — run locally too, on one NVIDIA gaming GPU plus host RAM through the FreeToken engine, which SovereignAI recognizes, health-checks, and sizes for your machine. You can also use a frontier model with your own API key. Models are chosen per persona and swappable in minutes, and when a remote model is used the disclosure appears on screen at the point of use." }
+    },
+    {
+      "@type": "Question",
+      "name": "Can the model look things up or do calculations?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes, with a local model, if you switch it on. Each persona has a Use tools setting, off by default, that gives a local Ollama model four read-only tools: search your documents, search your past conversations, date arithmetic, and a calculator. It works only with models Ollama reports as supporting tools and never with a remote provider; when tools are skipped, the answer says why. Each lookup is shown with the answer. The tools cannot write, send or run anything, there is no web search, and small models still call tools erratically." }
     },
     {
       "@type": "Question",
@@ -71,6 +81,11 @@
     },
     {
       "@type": "Question",
+      "name": "Is my data encrypted on disk?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Not by default. Running sovereign vault on at the command line seals conversations, memory, documents and the rest of what you wrote inside the database with AES-256-GCM, under a passphrase only you hold. It protects a copy of the data folder, such as a backup, a synced folder or a lost disk; it does not protect against anything running as you while the workspace is open. There is no recovery if the passphrase is lost. Counts, dates, sizes, model names, the activity ledger and the config file with your API keys stay readable, so operating-system disk encryption is still worth having." }
+    },
+    {
+      "@type": "Question",
       "name": "How does the export work, and can I verify it?",
       "acceptedAnswer": { "@type": "Answer", "text": "One command writes everything to a documented format with a SHA-256 manifest per table plus a digest over the whole archive. A separate verify command checks an archive without importing it, so you can test a year-old backup without touching live data. Exports can be encrypted with AES-256-GCM under a scrypt-derived passphrase that never leaves your machine, and import refuses an archive whose checksums do not match." }
     },
@@ -78,6 +93,11 @@
       "@type": "Question",
       "name": "What hardware do I need to run a private AI?",
       "acceptedAnswer": { "@type": "Answer", "text": "The application itself is lightweight and runs comfortably on an ordinary laptop; the model decides your requirements. A small open-weight model in the 3-to-8 billion parameter range runs on most modern machines with 16GB of RAM. Sparse mixture-of-experts models reach further: through the FreeToken engine, an NVIDIA RTX 30-series or newer GPU plus 32GB of RAM runs the 20-to-26-billion-parameter class such as gpt-oss-20b, and 128GB of RAM runs gpt-oss-120b. SovereignAI checks your available memory — and your GPU — and recommends models that will actually fit before you download them." }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I tell whether a small model is good enough for me?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Measure it on your own questions. sovereign eval runs a file of your questions through the same request chat builds, with your persona, notes and documents, against one or more models, and reports each model's pass rate with a 95% interval, its time to first token and its tokens per second. Answers are checked in code against what you said they must include, exclude or match; there is no judge model. The run writes nothing to your workspace and refuses a remote provider unless you add --allow-remote. The limits: the checks match text and do not understand it, and ten questions can only establish a large difference, which the report says instead of naming a winner." }
     },
     {
       "@type": "Question",
@@ -92,7 +112,7 @@
     {
       "@type": "Question",
       "name": "What are SovereignAI's limitations?",
-      "acceptedAnswer": { "@type": "Answer", "text": "The database is not encrypted at rest, so the honest answer today is operating-system full-disk encryption. The model layer is borrowed: even open weights are a third party's artifact trained on data nobody can audit. Rented GPU compute is tenancy rather than ownership, and those trade-offs are printed before you provision. A full layer-by-layer self-audit is published as the Sovereignty Ledger." }
+      "acceptedAnswer": { "@type": "Answer", "text": "The model layer is borrowed: even open weights are a third party's artifact trained on data nobody can audit. Encryption at rest is off by default, and when it is on the counts, dates, sizes and the config file with your API keys stay readable, so operating-system full-disk encryption is still worth having. Small local models write rougher memory and call tools erratically. Rented GPU compute is tenancy rather than ownership, and those trade-offs are printed before you provision. A full layer-by-layer self-audit is published as the Sovereignty Ledger." }
     },
     {
       "@type": "Question",
@@ -158,6 +178,11 @@
     </div>
 
     <div class="qa">
+      <h3>How do I know what was sent to a remote provider?</h3>
+      <p>Three ways. Before a send from the web app, the exact outgoing text is shown for approval. After it, the answer carries a receipt with the size and the destination host. And an activity ledger keeps a hash-chained record of every remote send: the host, the model, the size and the ids of the notes and documents carried, never the content. <code>sovereign audit show</code> prints it, and before you strike a memory the dialog lists the hosts it was already sent to. The limits: the ledger proves the record was not edited only against a signed checkpoint you keep somewhere else, embedding calls and eval runs made with <code>--allow-remote</code> are not recorded, and nothing can recall what a provider already received.</p>
+    </div>
+
+    <div class="qa">
       <h3>Is SovereignAI open source?</h3>
       <p>No, and we do not claim to be. The core is <strong>fair source</strong> under FSL-1.1-MIT. You can read the code, self-host it, fork it, and use it internally without restriction; the only barred use is launching a competing commercial SovereignAI offering. Each release converts to the plain MIT license two years after it ships, so the code outlives the company.</p>
     </div>
@@ -165,6 +190,11 @@
     <div class="qa">
       <h3>Which AI models can I use with it?</h3>
       <p>Local open-weight models are the default, through Ollama or any OpenAI-compatible server such as llama.cpp or vLLM. Frontier-class sparse mixture-of-experts models — gpt-oss-20b and gpt-oss-120b, Qwen4-35B-A3B, Gemma 4 26B-A4B — run locally too, on one NVIDIA gaming GPU plus host RAM through the FreeToken engine, which SovereignAI recognizes, health-checks, and sizes for your machine. You can also use a frontier model with your own API key. Models are chosen per persona and swappable in minutes, and when a remote model is used the disclosure appears on screen at the point of use.</p>
+    </div>
+
+    <div class="qa">
+      <h3>Can the model look things up or do calculations?</h3>
+      <p>Yes, with a local model, if you switch it on. Each persona has a Use tools setting, off by default, that gives a local Ollama model four read-only tools: search your documents, search your past conversations, date arithmetic, and a calculator. It works only with models Ollama reports as supporting tools and never with a remote provider; when tools are skipped, the answer says why. Each lookup is shown with the answer. The tools cannot write, send or run anything, there is no web search, and small models still call tools erratically.</p>
     </div>
 
     <div class="qa">
@@ -178,6 +208,11 @@
     </div>
 
     <div class="qa">
+      <h3>Is my data encrypted on disk?</h3>
+      <p>Not by default. Running <code>sovereign vault on</code> at the command line seals conversations, memory, documents and the rest of what you wrote inside the database with AES-256-GCM, under a passphrase only you hold. It protects a copy of the data folder, such as a backup, a synced folder or a lost disk; it does not protect against anything running as you while the workspace is open. There is no recovery if the passphrase is lost. Counts, dates, sizes, model names, the activity ledger and the config file with your API keys stay readable, so operating-system disk encryption is still worth having.</p>
+    </div>
+
+    <div class="qa">
       <h3>How does the export work, and can I verify it?</h3>
       <p>One command writes everything to a documented format with a SHA-256 manifest per table plus a digest over the whole archive. A separate verify command checks an archive without importing it, so you can test a year-old backup without touching live data. Exports can be encrypted with AES-256-GCM under a scrypt-derived passphrase that never leaves your machine, and import refuses an archive whose checksums do not match.</p>
     </div>
@@ -185,6 +220,11 @@
     <div class="qa">
       <h3>What hardware do I need to run a private AI?</h3>
       <p>The application itself is lightweight and runs comfortably on an ordinary laptop; the model decides your requirements. A small open-weight model in the 3-to-8 billion parameter range runs on most modern machines with 16GB of RAM. Sparse mixture-of-experts models reach further: through the FreeToken engine, an NVIDIA RTX 30-series or newer GPU plus 32GB of RAM runs the 20-to-26-billion-parameter class such as gpt-oss-20b, and 128GB of RAM runs gpt-oss-120b. SovereignAI checks your available memory — and your GPU — and recommends models that will actually fit before you download them.</p>
+    </div>
+
+    <div class="qa">
+      <h3>How do I tell whether a small model is good enough for me?</h3>
+      <p>Measure it on your own questions. <code>sovereign eval</code> runs a file of your questions through the same request chat builds, with your persona, notes and documents, against one or more models, and reports each model's pass rate with a 95% interval, its time to first token and its tokens per second. Answers are checked in code against what you said they must include, exclude or match; there is no judge model. The run writes nothing to your workspace and refuses a remote provider unless you add <code>--allow-remote</code>. The limits: the checks match text and do not understand it, and ten questions can only establish a large difference, which the report says instead of naming a winner.</p>
     </div>
 
     <div class="qa">
@@ -199,7 +239,7 @@
 
     <div class="qa">
       <h3>What are SovereignAI's limitations?</h3>
-      <p>The database is not encrypted at rest, so the honest answer today is operating-system full-disk encryption. The model layer is borrowed: even open weights are a third party's artifact trained on data nobody can audit. Rented GPU compute is tenancy rather than ownership, and those trade-offs are printed before you provision. A full layer-by-layer self-audit is published as the <a href="/sovereignty">Sovereignty Ledger</a>.</p>
+      <p>The model layer is borrowed: even open weights are a third party's artifact trained on data nobody can audit. Encryption at rest is off by default, and when it is on the counts, dates, sizes and the config file with your API keys stay readable, so operating-system full-disk encryption is still worth having. Small local models write rougher memory and call tools erratically. Rented GPU compute is tenancy rather than ownership, and those trade-offs are printed before you provision. A full layer-by-layer self-audit is published as the <a href="/sovereignty">Sovereignty Ledger</a>.</p>
     </div>
 
     <div class="qa">

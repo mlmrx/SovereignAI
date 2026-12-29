@@ -165,8 +165,10 @@
     <div class="fail">
       <p><strong>Where our answers run out.</strong> The test doesn't stop where our marketing would like it to.
         The model weights are borrowed — even open weights are someone else's artifact, trained on a corpus
-        nobody outside can audit. The database is not encrypted at rest; the honest answer today is full-disk
-        encryption, and we say that rather than round it up. And this product is young: the export works and is
+        nobody outside can audit. The database is not encrypted at rest by default. Since v0.7.0
+        <code>sovereign vault on</code> seals what you wrote under a passphrase, which protects a copy of the
+        folder and not a running machine; API keys, the activity ledger and the shape of your data stay
+        readable, so full-disk encryption is still the honest answer for the rest. And this product is young: the export works and is
         tested, but "trust us with your life's data" is earned by years, not by a page like this one. All of it
         is tracked, layer by layer, in the <a href="/sovereignty">Sovereignty Ledger</a>.</p>
     </div>

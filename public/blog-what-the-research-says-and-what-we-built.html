@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>What the research says a personal AI needs, and what we built</title>
+<meta name="description" content="We read twenty recent papers on agent memory, prompt injection, private inference, tool use and evaluation, and decided for each finding: build it, defer it, or refuse it. The list, the reasons, and what we measured on a laptop, including a defence that showed no effect." />
+<link rel="canonical" href="https://mysovereign.ai/blog/what-the-research-says-and-what-we-built" />
+<link rel="alternate" type="application/atom+xml" title="The SovereignAI blog" href="/feed.xml" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path fill='%23d97757' d='M50 4 90 27v46L50 96 10 73V27z'/><path fill='%231f1e1d' d='M34 29h34v10H45v7h18v10H45v7h23v10H34z'/></svg>" />
+<meta property="og:type" content="article" />
+<meta property="og:title" content="What the research says a personal AI needs, and what we built" />
+<meta property="og:description" content="Twenty papers on memory, injection, privacy, tools and evaluation, each one built, deferred or refused, with what we measured ourselves." />
+<meta property="og:url" content="https://mysovereign.ai/blog/what-the-research-says-and-what-we-built" />
+<meta property="og:site_name" content="SovereignAI" />
+<meta property="article:published_time" content="2026-12-28" />
+<meta property="og:image" content="https://mysovereign.ai/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Sovereign AI. You own every layer. Runs on your machine, remembers with receipts, proves you can leave." />
+<meta name="twitter:image" content="https://mysovereign.ai/og.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="What the research says a personal AI needs, and what we built" />
+<meta name="twitter:description" content="Twenty papers on memory, injection, privacy, tools and evaluation, each one built, deferred or refused, with what we measured ourselves." />
+<link rel="stylesheet" href="/doc.css" />
+<link rel="stylesheet" href="/shell.css" />
+<script src="/shell.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "What the research says a personal AI needs, and what we built",
+  "description": "Twenty recent arXiv papers on agent memory, prompt injection, private inference, small-model tool use and evaluation, read against SovereignAI v0.7.0: what was built (memory that supersedes, masking, an activity ledger, encryption at rest, read-only tools, an evaluation harness), what was deferred, what was refused, and the measurements made on a laptop.",
+  "datePublished": "2026-12-28",
+  "dateModified": "2026-12-28",
+  "inLanguage": "en",
+  "mainEntityOfPage": "https://mysovereign.ai/blog/what-the-research-says-and-what-we-built",
+  "isPartOf": { "@type": "Blog", "name": "The SovereignAI blog", "url": "https://mysovereign.ai/blog" },
+  "author": { "@type": "Organization", "name": "Unify Dynamics", "url": "https://mysovereign.ai" },
+  "publisher": { "@type": "Organization", "name": "Unify Dynamics", "url": "https://mysovereign.ai" },
+  "keywords": "sovereign AI, agent memory, prompt injection, masking, encryption at rest, tool calling, small language models, LLM evaluation, activity ledger, local AI"
+}
+</script>
+<style>
+  .byline { font-size: 0.82rem; color: var(--dim); margin: -6px 0 26px; letter-spacing: 0.02em; }
+  .byline a { color: inherit; }
+  .fix { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 10px; }
+  .fix li { border: 1px solid var(--rule); border-radius: 6px; padding: 12px 16px; background: var(--sheet); }
+  .fix b { display: block; margin-bottom: 3px; }
+  .shelf { width: 100%; min-width: 0; border-collapse: collapse; margin: 0 0 14px; font-size: 0.92rem; }
+  .shelf th, .shelf td { text-align: left; vertical-align: top; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--rule); }
+  .shelf th { font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+  .shelf td:first-child { white-space: nowrap; font-weight: 600; }
+  .sources { font-size: 0.82rem; color: var(--dim); }
+  .sources li { margin-bottom: 4px; }
+  .sources a { color: inherit; }
+  .limits { border-left: 3px solid var(--terra); padding: 4px 0 4px 16px; margin: 18px 0; }
+  .series { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--rule); margin-top: 36px; padding-top: 16px; font-size: 0.88rem; }
+  .series a { color: var(--terra); text-decoration: none; }
+  .series a:hover { text-decoration: underline; }
+  @media (max-width: 640px) {
+    .shelf thead { display: none; }
+    .shelf tr { display: block; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+    .shelf td { display: block; border: 0; padding: 1px 0; }
+    .shelf td:first-child { white-space: normal; }
+    .shelf td:last-child { color: var(--dim); font-size: 0.86rem; }
+  }
+</style>
+</head>
+<body>
+
+<header class="shell-bar">
+  <div class="shell-in">
+    <a class="shell-brand" href="/">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#d97757" d="M50 4 90 27v46L50 96 10 73V27z"/><path fill="#1b1a18" d="M34 29h34v10H45v7h18v10H45v7h23v10H34z"/></svg>
+      SovereignAI
+    </a>
+    <nav class="shell-links">
+      <a href="/">Home</a>
+      <a href="/watch">Why</a>
+      <a href="/playground">What</a>
+      <a href="/command-center">How</a>
+      <a href="/sovereignty">Ledger</a>
+      <a href="/blog">Blog</a>
+      <span class="shell-theme" data-theme-mount></span>
+      <a class="shell-cta" href="/#install">Run it</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <article class="wrap">
+    <p class="eyebrow"><a href="/blog" style="color:inherit;text-decoration:none">Blog</a> · Research · December 28, 2026</p>
+    <h1 class="serif">What the research says a personal AI needs, and what we built</h1>
+    <p class="lede">For version 0.7.0 we read twenty recent papers on agent memory, prompt injection, private inference, tool use by small models, and evaluation, and went through the findings one at a time. Each one ended in one of three places: built, deferred with a reason, or refused with a reason. This is that list. It also has the numbers we measured ourselves on a laptop, including one defence that showed no effect at all.</p>
+    <p class="byline">By the SovereignAI team at Unify Dynamics · about nine minutes · every paper was read at arxiv.org on the date above</p>
+
+    <div class="limits">
+      <p><b>How far to trust this.</b> For each paper we read the abstract page, not the full text. A figure quoted here is the abstract's own. We reproduced none of these results. Our own measurements are small: one laptop (32 GB of memory, a 4 GB graphics card), two local models, a handful of runs. They are illustrations, and we say so each time.</p>
+    </div>
+
+    <h2 class="serif">Built</h2>
+    <ul class="fix">
+      <li><b>Memory that changes its mind.</b> A benchmark of agents with persistent memory found that on facts that had been updated, retrieval by similarity alone scored between 0.37 and 0.92, while stores that overwrite the stale value scored 0.80 to 1.00. In 73% of the failures the agent acted on the old value while the current one was also in front of it, and putting the same retrieved content in date order raised success from 0.59 to 0.88 (<a href="https://arxiv.org/abs/2609.05441" rel="noopener">arXiv:2609.05441</a>, version 2). So a note here now has a date, a newer fact retires the older one instead of sitting beside it, and the notes go to the model oldest first with one line saying a later note wins. The retired note is kept, marked, and can be restored. <a href="/showcase#facts-that-change">Shown working</a>.</li>
+      <li><b>No search over a small memory.</b> On conversation histories under 150 interactions, a study found that putting the whole history in the prompt reached 70 to 82% on its hardest cases while a retrieval-based memory system reached 30 to 45% (<a href="https://arxiv.org/abs/2511.10523" rel="noopener">arXiv:2511.10523</a>). A person's notes are a small history. A model on your machine is given all of your current notes. Only a remote provider gets a subset, and that is a privacy decision, not an accuracy one.</li>
+      <li><b>A file cannot write your memory.</b> Researchers have shown that an agent's memory can be poisoned through ordinary queries alone (<a href="https://arxiv.org/abs/2503.03704" rel="noopener">arXiv:2503.03704</a>), and a zero-click prompt injection against a production assistant was assigned CVE-2025-32711 (<a href="https://arxiv.org/abs/2509.10540" rel="noopener">arXiv:2509.10540</a>). The route in both is the same: text the model reads becomes something the system acts on. When a reply drew on your files or on a tool's result, the program that writes memory is not shown that reply. It sees only what you typed. A note added by another program through MCP is marked as added by a tool, never as yours.</li>
+      <li><b>Seeing what leaves, and sending less of it.</b> Before a request goes to a provider on someone else's computer, the app shows the exact text. Terms you list, and four strict patterns (email addresses, card numbers, IBANs, phone numbers), leave as placeholders and are put back in the answer. Reversible substitution of this kind is an active research area (<a href="https://arxiv.org/abs/2610.22800" rel="noopener">arXiv:2610.22800</a>). Ours is a list and four patterns, and the app calls it substitution, not anonymisation. Notes that share no word with your message stay home. <a href="/showcase#see-what-leaves">Shown working</a>.</li>
+      <li><b>A record of what left.</b> Every remote send, strike, import, export and settings change is appended to a hash-chained ledger that holds ids, hosts and sizes, never content. Before you erase a note the app tells you which hosts it was already sent to. A signed checkpoint kept somewhere else is what makes the chain worth anything, and the verify command says that. <a href="/showcase#where-a-memory-has-been">Shown working</a>.</li>
+      <li><b>Embeddings are treated as the text.</b> One paper recovered 92% of 32-token inputs exactly from their embeddings (<a href="https://arxiv.org/abs/2310.06816" rel="noopener">arXiv:2310.06816</a>). When encryption at rest is on, the embedding of a passage is sealed along with the passage.</li>
+      <li><b>Encryption at rest.</b> No paper was needed for this one. <code>sovereign vault on</code> seals what you wrote inside the database with AES-256-GCM, under a key that only your passphrase unwraps. On our test workspace the words of one message appeared 13 times in the data folder before and not once after. It protects a copy of the folder, not a running machine, and there is no recovery if the passphrase is lost. <a href="/showcase#lock-the-copy">Shown working</a>.</li>
+      <li><b>Tools, read-only and local.</b> Constrained decoding makes small models produce valid tool-call structure: one study took schema validity from between 78.6 and 92.9% to 100% across 14 tasks and five models of 0.6 to 4 billion parameters, and reported that multi-step function calling stayed resistant (<a href="https://arxiv.org/abs/2609.23742" rel="noopener">arXiv:2609.23742</a>). So a local model can now call four tools that only read your workspace or compute: search documents, search conversations, date arithmetic, a calculator. The loop is bounded, each lookup is shown under the answer, and nothing is offered to a remote model. <a href="/showcase#let-it-look-things-up">Shown working</a>.</li>
+      <li><b>An evaluation that knows how small it is.</b> A position paper argues against normal-approximation error bars on evaluations with fewer than a few hundred datapoints (<a href="https://arxiv.org/abs/2503.01747" rel="noopener">arXiv:2503.01747</a>), and another documents bias when a model is the judge (<a href="https://arxiv.org/abs/2605.06939" rel="noopener">arXiv:2605.06939</a>). <code>sovereign eval</code> runs your own questions against your own documents, checks answers in code with no judge model, gives each pass rate a Wilson interval, and compares two models with an exact sign test. <a href="/showcase#which-model-is-good-enough">Shown working</a>.</li>
+      <li><b>Knowing what you installed.</b> A study of chat templates as a backdoor found that a triggered template cut factual accuracy from 90% to 15% on average across 18 models (<a href="https://arxiv.org/abs/2602.04653" rel="noopener">arXiv:2602.04653</a>). Every answer from a local model already carries the digest of the weights that wrote it. From this release, the binaries, extension packages and container image carry signed build attestations. The chat template itself is not pinned yet; see below.</li>
+    </ul>
+
+    <h2 class="serif">What we measured ourselves</h2>
+    <table class="shelf">
+      <thead><tr><th>What</th><th>Result</th><th>How much it shows</th></tr></thead>
+      <tbody>
+        <tr><td>A fence around file excerpts</td><td>No effect. A planted instruction in a document was never obeyed in 12 runs, with the fence or without it.</td><td>Nothing either way. The fence stays because it is cheap, and we claim no protection from it. The published result for this family of defences (attack success from over 50% to under 2%) was on GPT-family models (<a href="https://arxiv.org/abs/2403.14720" rel="noopener">arXiv:2403.14720</a>).</td></tr>
+        <tr><td>Memory-writing rules</td><td>With the old rules an 8B model missed a standing instruction (“keep answers short”) and guessed (“works at a studio, likely as an artist”); a 1B model invented people who were never mentioned. With the new rules the 8B model kept the instruction and guessed nothing; the 1B model invented no names but still wrote a false note, that the user’s preferred location is Canberra.</td><td>Seven imported conversations, one run for each set of rules. Enough to choose between two sets of rules, not to rate a model.</td></tr>
+        <tr><td>Two models on ten questions</td><td>8B: 10 of 10, first token after 959 ms, 7.5 tokens a second. 1B: 9 of 10, 153 ms, 86.9 tokens a second. The 1B model quoted the rent clause when asked about a clause the lease does not have.</td><td>The 95% intervals are 72 to 100% and 60 to 98%, and the sign test gives p = 1.00. On ten questions the report declines to name a winner.</td></tr>
+        <tr><td>A date question, with and without tools</td><td>Asked for the last day to give 60 days’ notice before 1 March 2027, the 8B model called the date tool and said 31 December 2026. The 1B model, which cannot call tools, said 25 December.</td><td>One question. The right answer is 31 December.</td></tr>
+        <tr><td>Encryption at rest</td><td>13 occurrences of a known phrase in the data folder before, 0 after. A search with a wrong passphrase was refused.</td><td>One small workspace. It does not show anything about a machine that is running.</td></tr>
+      </tbody>
+    </table>
+
+    <h2 class="serif">What running it found</h2>
+    <p>Each use case on the <a href="/showcase">showcase</a> was run against the real program before it was written down. That found faults no test had:</p>
+    <ul class="fix">
+      <li><b>Every note went to a remote provider.</b> A request to a remote model carried all of your notes, relevant or not. It now carries only the ones that share a word with the message, and the declaration says how many stayed. The program that writes memory follows the same rule when it runs on a remote model.</li>
+      <li><b>A request by persona name could be answered by a different persona.</b> The API fell back to the default persona when a name was not found. It now refuses, and sends nothing.</li>
+      <li><b>A note written by another program looked like yours.</b> Notes added through MCP were recorded as typed by the owner. They are now marked as added by a tool.</li>
+      <li><b>The subscription audit counted some charges twice,</b> and <code>sovereign verify</code> printed “1 rows”.</li>
+    </ul>
+
+    <h2 class="serif">Deferred, with the reason</h2>
+    <ul class="fix">
+      <li><b>Rank fusion, rerankers, contextual chunking, graph and tree indexes, hypothetical-document search.</b> Each has a paper showing a gain on someone’s benchmark. One of them reports a 7% improvement on associative-memory tasks over the embedding model it is compared with (<a href="https://arxiv.org/abs/2502.14802" rel="noopener">arXiv:2502.14802</a>). We had no set of our own questions on which the current ranking fails, so we had no way to tell an improvement from a change. The evaluation harness above is that way. These wait for a measured failure.</li>
+      <li><b>Splitting work between a local and a remote model.</b> One protocol kept 97.9% of the remote model’s quality at a 5.7 times lower cost (<a href="https://arxiv.org/abs/2502.15964" rel="noopener">arXiv:2502.15964</a>). Each round of such an exchange would need its own declaration of what leaves. That design does not exist yet.</li>
+      <li><b>Pinning the chat template.</b> The digest on each answer covers the weights. The template paper above is the argument for covering the template too.</li>
+      <li><b>Connecting to outside MCP servers.</b> A benchmark of tool poisoning on real MCP servers reports a 72.8% attack success rate for one model (<a href="https://arxiv.org/abs/2508.14925" rel="noopener">arXiv:2508.14925</a>). An outside tool can send data out. That needs approval for each tool and a rule for what a turn may still do once it has read text nobody vetted.</li>
+      <li><b>Tools on remote providers, web search, code execution, image and voice input, calendar import, scheduled tasks.</b> Each is wanted. None fits behind the declaration and the ledger as they stand.</li>
+    </ul>
+
+    <h2 class="serif">Refused</h2>
+    <ul class="fix">
+      <li><b>A model that rewrites your notes over time.</b> A study of memories that are continuously consolidated by a model found that useful ones become faulty (<a href="https://arxiv.org/abs/2605.12978" rel="noopener">arXiv:2605.12978</a>). Notes here are written once, replaced by newer facts, edited by you, and never summarised by a model. The conversations they came from stay, and can be searched.</li>
+      <li><b>A PII detector as the gate.</b> An open benchmark of pseudonymisation tools, on synthetic documents and run by its authors, found that existing tools left a whole sensitive value visible in 61% and 58% of documents in its two languages, while the authors’ own engine left one in under 1% (<a href="https://arxiv.org/abs/2610.34012" rel="noopener">arXiv:2610.34012</a>). Until a detector’s miss rate is shown on data its authors did not make, we will not present one as a gate. A list that does exactly what it says is weaker, and it does not fail silently.</li>
+      <li><b>Connectors that hold your passwords.</b> A sign-in to your mailbox would put your credentials in our code’s keeping. Mail comes in as a file you export.</li>
+      <li><b>Tools on by default, a judge model as the only scorer, and telemetry.</b></li>
+    </ul>
+
+    <h2 class="serif">Still open</h2>
+    <p>These are gaps in what shipped, not plans: an evaluation run against a remote provider is not written to the ledger. Replacing and restoring a note are not ledger events. A remote embeddings endpoint receives your query unmasked. API keys and the list of terms to mask sit in the config file in plain text, outside the vault. What a connected tool reads through MCP is not recorded.</p>
+
+    <nav class="series" aria-label="More posts">
+      <a href="/blog">← All posts and guides</a>
+      <a href="/showcase">Sixteen use cases, shown working →</a>
+    </nav>
+
+    <h2 class="serif" id="sources">Sources</h2>
+    <ul class="sources">
+      <li>Memory: <a href="https://arxiv.org/abs/2609.05441" rel="noopener">Measuring How Persistent Memory Changes the Actions and Costs of Language Model Agents That Use Tools</a> (version 2, December 23, 2026; figures differ from version 1); <a href="https://arxiv.org/abs/2511.10523" rel="noopener">Convomem Benchmark: Why Your First 150 Conversations Don't Need RAG</a>; <a href="https://arxiv.org/abs/2605.12978" rel="noopener">Useful Memories Become Faulty When Continuously Updated by LLMs</a>; <a href="https://arxiv.org/abs/2502.14802" rel="noopener">From RAG to Memory: Non-Parametric Continual Learning for Large Language Models</a>.</li>
+      <li>Injection and poisoning: <a href="https://arxiv.org/abs/2503.03704" rel="noopener">Memory Injection Attacks on LLM Agents via Query-Only Interaction</a>; <a href="https://arxiv.org/abs/2509.10540" rel="noopener">EchoLeak: The First Real-World Zero-Click Prompt Injection Exploit in a Production LLM System</a>; <a href="https://arxiv.org/abs/2403.14720" rel="noopener">Defending Against Indirect Prompt Injection Attacks With Spotlighting</a>; <a href="https://arxiv.org/abs/2508.14925" rel="noopener">MCPTox: A Benchmark for Tool Poisoning Attack on Real-World MCP Servers</a>; <a href="https://arxiv.org/abs/2602.04653" rel="noopener">Inference-Time Backdoors via Chat Templates</a>.</li>
+      <li>What leaves the machine: <a href="https://arxiv.org/abs/2310.06816" rel="noopener">Text Embeddings Reveal (Almost) As Much As Text</a>; <a href="https://arxiv.org/abs/2610.22800" rel="noopener">Veil-Then-Reveal</a>; <a href="https://arxiv.org/abs/2610.34012" rel="noopener">Reversible Pseudonymisation of Documents Sent to External LLMs</a>; <a href="https://arxiv.org/abs/2502.15964" rel="noopener">Minions: Cost-efficient Collaboration Between On-device and Cloud Language Models</a>.</li>
+      <li>Tools and evaluation: <a href="https://arxiv.org/abs/2609.23742" rel="noopener">Constrained Decoding Eliminates Structural Failures in Small LLMs but Reveals a Scale-Dependent Semantic Gap</a>; <a href="https://arxiv.org/abs/2503.01747" rel="noopener">Position: Don't Use the CLT in LLM Evals With Fewer Than a Few Hundred Datapoints</a>; <a href="https://arxiv.org/abs/2605.06939" rel="noopener">Bias and Uncertainty in LLM-as-a-Judge Estimation</a>.</li>
+      <li>Each decision is recorded with its limits in the <a href="https://github.com/mlmrx/SovereignAI/blob/main/docs/ARCHITECTURE.md" rel="noopener">architecture decision records</a> (ADR-26 to ADR-36); the code and its tests are <a href="https://github.com/mlmrx/SovereignAI" rel="noopener">on GitHub</a>.</li>
+    </ul>
+  </article>
+</main>
+
+<footer class="shell-foot">
+  <div class="shell-in">
+    <div class="mark"><svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#d97757" d="M50 4 90 27v46L50 96 10 73V27z"/><path fill="#1b1a18" d="M34 29h34v10H45v7h18v10H45v7h23v10H34z"/></svg> SovereignAI</div>
+    <div class="cols">
+      <a href="/">Home</a>
+      <a href="/watch">Watch</a>
+      <a href="/showcase">Showcase</a>
+      <a href="/a-day">A day with it</a>
+      <a href="/command-center">Command center</a>
+      <a href="/playground">Playground</a>
+      <a href="/what-is-sovereign-ai">What is sovereign AI?</a>
+      <a href="/why">The thesis</a>
+      <a href="/sovereignty">Sovereignty ledger</a>
+      <a href="/blog">Blog</a>
+      <a href="/answers">Answers</a>
+      <a href="/three-questions">The three questions</a>
+      <a href="/faq">FAQ</a>
+      <a href="/#install">Run the trial</a>
+      <a href="/#access">GitHub</a>
+    </div>
+    <p>Own every layer you can. Rent nothing you can&#39;t walk away from. · SovereignAI by Unify Dynamics · fair-source licensed (FSL-1.1-MIT), MIT after two years.</p>
+    <p>This website counts visits with Vercel Web Analytics: the page, the referrer, a city-level location, the browser and the device type. No cookies, no cross-site tracking, and a visitor’s session is discarded after 24 hours. Your SovereignAI instance reports nothing to anyone, ever.</p>
+  </div>
+</footer>
+
+</body>
+</html>

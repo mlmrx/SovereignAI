@@ -543,7 +543,7 @@
       tag: 'Reach',
       title: 'Open it on your phone, at home',
       hook: 'One flag puts your AI on your home network, behind a token. The models and the data stay on the computer.',
-      ships: ['`sovereign start --lan`', 'a bearer token on every request', 'a web app manifest and offline shell for installing it'],
+      ships: ['`sovereign start --lan`', 'a bearer token on every request', 'a web app manifest, so a browser on an HTTPS address can install it'],
       limit: 'Plain HTTP on your own network: anyone there who has the token can use it, and the traffic between phone and computer is not encrypted. Browsers install a web app only from an HTTPS address, so over plain HTTP it opens as a page. It is not a way to reach your AI from outside your home.',
       tryIt: 'sovereign start --lan',
       scenes: [

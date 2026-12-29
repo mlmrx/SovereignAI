@@ -41,6 +41,8 @@ export const ANSWERS = [
     slug: 'is-running-ai-locally-actually-private',
     question: 'Is running AI locally actually private?',
     written: '2026-09-01',
+    updated: '2026-12-28',
+    correction: 'This answer said the database is not encrypted at rest. That was true until v0.7.0 (December 28, 2026), which added encryption at rest as something the owner turns on. The last paragraph now says what it covers and what it does not.',
     reviewed: true,
     summary:
       'Running a model locally keeps inference off someone else’s servers, but "local" and "private" are not the same claim — the app around the model decides whether anything leaves. Here is how to tell the difference.',
@@ -49,7 +51,7 @@ export const ANSWERS = [
       'A local model means the tokens are generated on your hardware. That rules out the biggest leak, but it says nothing about the rest of the app: telemetry, update checks, cloud "sync", crash reporters, or a settings screen that quietly falls back to a hosted model. A product can run a model locally and still phone home constantly.',
       'The test that actually separates the two is disclosure **at the moment it happens**. Ask: when this app sends something off my machine, does it tell me then — on screen, at the point of use — or only in a policy PDF? A product that shows you the exact bytes before a remote call is proving the claim; one that asks you to trust a toggle labelled "improve the product" is not. This is the third of the [three questions](/three-questions) worth asking any private-AI product.',
       'It is also why **local is not the finish line**. The honest version of the claim is: local by default, remote only when you choose, and shown to you the instant anything crosses your boundary. SovereignAI does this with a [customs declaration](/blog/the-customs-declaration) — before any message goes to a remote provider, the precise outgoing context is shown for approval, and every remote answer carries a receipt of what left. Local endpoints never ask, because nothing leaves.',
-      'The parts that are **not** private, we name in the [Sovereignty Ledger](/sovereignty): the database is not encrypted at rest today (the honest mitigation is full-disk encryption), and even open-weight models are a third party’s artifact. "Private" here means custody and disclosure, not a magic word.',
+      'The parts that are **not** private, we name in the [Sovereignty Ledger](/sovereignty): the database is not encrypted at rest unless you turn that on (`sovereign vault on`, off by default; it protects a copy of the data folder, not a running machine, and a lost passphrase has no recovery, so full-disk encryption is still worth having), and even open-weight models are a third party’s artifact. "Private" here means custody and disclosure, not a magic word.',
     ],
     related: [
       ['/three-questions', 'The three-question test for private AI'],
@@ -258,7 +260,7 @@ export const ANSWERS = [
       'What it is, per its model card: 35B parameters with 3B activated per token, plus a 20B n-gram embedding table and a 2B multi-token-prediction head, a context window of 1,048,576 tokens, and image input. It was published on Hugging Face on December 3, 2026 under Apache 2.0. The embedding table is why the download is larger than "35B" suggests.',
       '**Through Ollama** it is `ollama pull qwen4:35b-a3b`, a 37 GB download. Sized the cautious way — as if all of it must stay in memory, against the 60% of RAM a model can usually count on — that is tight on a 64 GB machine and comfortable from 96 GB. It fits entirely on a 48 GB workstation GPU.',
       '**Through [FreeToken](/blog/freetoken-in-sovereignai)**, on Linux with an NVIDIA GPU, the experts live in system RAM and only the active set reaches the GPU, and FreeToken reads the embedding table from disk instead of holding it in RAM. That makes it size like a 35B model: about 21 GB at four-bit, which is comfortable from 48 GB of RAM, with a GPU of a few gigabytes. Budget roughly 19 GiB of disk for the table.',
-      'What we have not done: measured its speed on either path. These are sizes, not benchmarks, and a model that fits is not necessarily fast — see [how much RAM a local model needs](/answers/how-much-ram-to-run-a-local-llm). SovereignAI lists both routes on its starter shelf and sizes them against the machine before anything downloads; the sparse tier needs a release newer than v0.6.0 to show Qwen4.',
+      'What we have not done: measured its speed on either path. These are sizes, not benchmarks, and a model that fits is not necessarily fast — see [how much RAM a local model needs](/answers/how-much-ram-to-run-a-local-llm). SovereignAI lists both routes on its starter shelf and sizes them against the machine before anything downloads; Qwen4 is on the shelf from v0.7.0 (December 28, 2026); the v0.6.0 binaries carry the August shelf, which predates it.',
     ],
     related: [
       ['/blog/freetoken-in-sovereignai', 'FreeToken in SovereignAI'],

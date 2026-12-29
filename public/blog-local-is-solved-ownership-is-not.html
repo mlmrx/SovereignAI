@@ -32,7 +32,7 @@
   "headline": "Local is solved. Ownership isn't.",
   "description": "What one week of local-first AI releases — Perplexity's Portable Computer, FreeToken, Qwen3.8-27B, Nemotron 3.5 Lightning, local.ai and Pipette — means for sovereign AI, and what none of them say about who owns the result.",
   "datePublished": "2026-08-25",
-  "dateModified": "2026-08-25",
+  "dateModified": "2026-12-28",
   "inLanguage": "en",
   "mainEntityOfPage": "https://mysovereign.ai/blog/local-is-solved-ownership-is-not",
   "isPartOf": { "@type": "Blog", "name": "The SovereignAI blog", "url": "https://mysovereign.ai/blog" },
@@ -134,6 +134,7 @@
     <p>The honest version of local-first has to answer all three questions, and it has to answer them about itself first. So, for the record, the parts of SovereignAI that are <em>not</em> sovereign yet:</p>
     <div class="limits">
       <p>The database is not encrypted at rest; the honest answer today is full-disk encryption. The model layer is borrowed — even open weights are someone else's artifact, trained on data nobody can audit. A rented GPU is tenancy, and we print that before you provision. An unknown is reported as unknown, never rounded up to a feature.</p>
+      <p><strong>Update, December 28, 2026.</strong> The first sentence has changed since this was published. From v0.7.0 a workspace can be encrypted at rest with <code>sovereign vault on</code>, under a passphrase only its owner holds. It is off by default, it protects a copy of the data folder and not a running machine, and a lost passphrase has no recovery. The other limits stand, and the current accounting is in the <a href="/sovereignty">Sovereignty Ledger</a>.</p>
     </div>
     <p>Counterintuitively, the ability to leave is the strongest reason to trust a product like this. That has not changed this week. It just got a better week of company.</p>
 

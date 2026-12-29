@@ -10,6 +10,8 @@ import path from 'node:path';
 import { createApp } from '../src/server.js';
 import { DEFAULT_CONFIG, mergeConfigUpdate, normalizeConfig } from '../src/config.js';
 import { selectMemories } from '../src/chat.js';
+import { autoExtractMemories } from '../src/memory-extract.js';
+import { openDb } from '../src/db.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const pub = (file) => fs.readFileSync(path.join(root, 'public', file), 'utf8');
@@ -139,4 +141,68 @@ test('the setting is in Settings, saved with the rest, and the dialog says how m
   assert.ok(js.includes("$('#cfg-remote-memory').value = state.config.privacy?.remoteMemory || 'relevant'"));
   assert.ok(js.includes('renderOutgoingParts(manifest.parts || {}, manifest.memoryPolicy)'));
   assert.ok(pub('demo-api.js').includes("remoteMemory: 'relevant'"));
+});
+
+// ---- the memory writer follows the same setting ----
+
+// A remote OpenAI-compatible engine, stubbed at fetch: it records what it was
+// sent and answers with the lines it is given, one per request.
+function stubRemoteWriter(t, answers) {
+  const requests = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (!url.startsWith('https://remote-memory-mock.example/')) return original(input, init);
+    const body = JSON.parse(init.body);
+    requests.push(body.messages.map((message) => message.content).join('\n'));
+    const text = answers[Math.min(requests.length - 1, answers.length - 1)];
+    const stream = `data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`;
+    return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+  };
+  t.after(() => { globalThis.fetch = original; });
+  return requests;
+}
+
+function writerStore(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sovereign-remote-writer-'));
+  const store = openDb(dir);
+  t.after(() => { store.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  for (const note of NOTES) store.addMemory(note);
+  return store;
+}
+
+const writerConfig = (privacy) => normalizeConfig(mergeConfigUpdate(structuredClone(DEFAULT_CONFIG), { ...remote(privacy), memory: { autoExtract: true, extractLocalOnly: false } }));
+const learnRemotely = (store, config) => autoExtractMemories({
+  store, config, userMessage: 'The lease on the studio now renews each April, not March.', assistantReply: 'Noted.', conversationId: null,
+});
+
+test('a remote memory writer is shown only the notes that bear on the exchange', async (t) => {
+  const requests = stubRemoteWriter(t, ['- The lease on the studio of the user renews each April. (importance 6)', '1: add']);
+  await learnRemotely(writerStore(t), writerConfig());
+  assert.ok(requests.length >= 1);
+  assert.ok(requests[0].includes('Tanner Row'), 'the note about the lease is quoted');
+  for (const request of requests) {
+    for (const kept of ['Dana', 'penicillin', 'no preamble', 'last Friday']) {
+      assert.ok(!request.includes(kept), `"${kept}" stayed on the machine`);
+    }
+  }
+});
+
+test('with remote notes set to none, a remote memory writer is shown no note and is not asked to compare', async (t) => {
+  const requests = stubRemoteWriter(t, ['- The lease on the studio of the user renews each April. (importance 6)', '1: replace 1']);
+  const store = writerStore(t);
+  await learnRemotely(store, writerConfig({ remoteMemory: 'none' }));
+  assert.equal(requests.length, 1, 'one request: the comparison would have quoted a note');
+  for (const note of NOTES) assert.ok(!requests[0].includes(note), 'no note is in the request');
+  assert.match(requests[0], /Already known:\n\(none\)/);
+  // The new fact is kept and the old note stays current beside it.
+  const current = store.listActiveMemories().map((memory) => memory.content);
+  assert.ok(current.includes(NOTES[0]));
+  assert.ok(current.some((content) => /renews each April/.test(content)));
+});
+
+test('with remote notes set to all, a remote memory writer is shown every current note, as before', async (t) => {
+  const requests = stubRemoteWriter(t, ['NONE']);
+  await learnRemotely(writerStore(t), writerConfig({ remoteMemory: 'all' }));
+  for (const note of NOTES) assert.ok(requests[0].includes(note));
 });

@@ -18,6 +18,14 @@
     <summary>Four months after launch, every claim on the SovereignAI site was re-read against its source: a model shelf that undersized a 25 GB model, an answer about Ollama that was too simple, integrations that were renamed or retired, the December 2026 shelf, and what is still not done.</summary>
   </entry>
   <entry>
+    <title>What the research says a personal AI needs, and what we built</title>
+    <link href="https://mysovereign.ai/blog/what-the-research-says-and-what-we-built" />
+    <id>https://mysovereign.ai/blog/what-the-research-says-and-what-we-built</id>
+    <published>2026-12-28T00:00:00Z</published>
+    <updated>2026-12-28T00:00:00Z</updated>
+    <summary>Twenty recent arXiv papers on agent memory, prompt injection, private inference, small-model tool use and evaluation, read against SovereignAI v0.7.0: what was built (memory that supersedes, masking, an activity ledger, encryption at rest, read-only tools, an evaluation harness), what was deferred, what was refused, and the measurements made on a laptop.</summary>
+  </entry>
+  <entry>
     <title>Introducing SovereignAI</title>
     <link href="https://mysovereign.ai/blog/introducing-sovereignai" />
     <id>https://mysovereign.ai/blog/introducing-sovereignai</id>
@@ -30,7 +38,7 @@
     <link href="https://mysovereign.ai/blog/local-is-solved-ownership-is-not" />
     <id>https://mysovereign.ai/blog/local-is-solved-ownership-is-not</id>
     <published>2026-08-25T00:00:00Z</published>
-    <updated>2026-08-25T00:00:00Z</updated>
+    <updated>2026-12-28T00:00:00Z</updated>
     <summary>What one week of local-first AI releases — Perplexity's Portable Computer, FreeToken, Qwen3.8-27B, Nemotron 3.5 Lightning, local.ai and Pipette — means for sovereign AI, and what none of them say about who owns the result.</summary>
   </entry>
   <entry>

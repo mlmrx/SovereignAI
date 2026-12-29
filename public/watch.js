@@ -410,7 +410,7 @@ const LEDGER = [
   ['provenance', 'sovereign', '#7bbd95'],
   ['runtime', 'sovereign', '#7bbd95'],
   ['distribution', 'conditional', '#d9ab63'],
-  ['at-rest encryption', 'not yet — use disk encryption', '#d9ab63'],
+  ['at-rest encryption', 'off by default — sovereign vault on', '#d9ab63'],
   ['the model', 'borrowed', '#e08a72'],
 ];
 function drawLedger(p) {

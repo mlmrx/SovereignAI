@@ -25,9 +25,9 @@ Format names are versioned independently of the app: this page describes
 
 ```json
 {
-  "sovereignai": "0.5.0",
+  "sovereignai": "0.7.0",
   "format": "sovereignai-export/1",
-  "exportedAt": "2026-08-04T12:00:00.000Z",
+  "exportedAt": "2026-12-28T12:00:00.000Z",
   "manifest": { "algorithm": "sha256-json-v1", "tables": { "...": {} }, "sha256": "…" },
   "data": {
     "personas": [],
@@ -85,13 +85,16 @@ The plaintext envelope above, serialized and encrypted:
 ```json
 {
   "format": "sovereignai-export-encrypted/1",
-  "kdf":    { "name": "scrypt", "N": 16384, "r": 8, "p": 1, "salt": "<base64, 16 bytes>" },
+  "kdf":    { "name": "scrypt", "N": 131072, "r": 8, "p": 1, "salt": "<base64, 16 bytes>" },
   "cipher": { "name": "aes-256-gcm", "iv": "<base64, 12 bytes>", "authTag": "<base64, 16 bytes>" },
   "ciphertext": "<base64>"
 }
 ```
 
 - Key = scrypt(passphrase, salt, 32 bytes) with the recorded `N`, `r`, `p`.
+  SovereignAI has written `N = 131072` since v0.6.0, which needs about
+  128 MiB to derive; v0.5.0 wrote `N = 16384`. A decryptor uses whatever the
+  file records.
 - Plaintext = the full plaintext envelope JSON (manifest included), UTF-8.
 - Decryptors MUST bounds-check declared kdf parameters before deriving
   (SovereignAI refuses `N > 2^20`, non-power-of-two `N`, `r > 32`, `p > 16`)
@@ -152,9 +155,12 @@ strings. Ids are opaque strings unique within their table.
 
 - `origin` — how the memory entered the system: `"manual"` (recorded by the
   owner), `"extracted"` (auto-extracted from a live chat), `"distilled"`
-  (distilled from imported history), or `null` (recorded before provenance
+  (distilled from imported history), `"tool"` (added by a connected program
+  through the MCP tool `add_memory`), or `null` (recorded before provenance
   tracking existed, v0.5 — deliberately not backfilled; an unknown origin is
-  reported as unknown, not guessed).
+  reported as unknown, not guessed). SovereignAI refuses any other value on
+  import. `"tool"` was added in v0.7.0: v0.6.0 and earlier refuse an archive
+  that holds a memory with it.
 - `source_conversation_id` — provenance pointer, not a live foreign key: the
   conversation may since have been deleted and the pointer stays truthful.
 - `updated_at` — last edit; `null` = never edited since tracking began.
@@ -245,7 +251,7 @@ Kinds and their `data`:
 | `chat.import` | `platform, conversations` |
 | `export` | `encrypted, tables, digest` — `tables` maps table name to row count; `digest` is the archive digest. |
 | `import` | `digest, tables` — `digest` is `null` when it could not be computed. |
-| `config.change` | `keys[]` — dotted names of the settings that changed, never their values. |
+| `config.change` | `keys[]` — dotted names of the settings that changed, never their values. Turning encryption at rest on or off, or changing its passphrase, is recorded here as `vault.on`, `vault.off` or `vault.passphrase`. |
 | `ledger.checkpoint` | `seq, hash` — the entry a signed checkpoint was made of. |
 
 Calls to a local model are not recorded, by design.
@@ -291,6 +297,13 @@ The ledger's signing key (`ledger-signing.key` in the SovereignAI home) is
 not exported either. A checkpoint is a statement about one workspace's
 chain; a restored workspace starts a chain of its own and signs with a key
 of its own.
+
+The `vault` row is never exported. It exists only in a workspace that is
+encrypted at rest and holds the key-derivation parameters and the wrapped
+key. An archive is the same whether or not the workspace is encrypted at
+rest: every value is written as plain text in the plaintext envelope, or the
+whole archive is sealed with its own passphrase in the encrypted envelope.
+An archive never contains a sealed value.
 
 ## Related surfaces
 

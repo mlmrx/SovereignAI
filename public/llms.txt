@@ -15,6 +15,8 @@ Status (December 2026): open trial — one Docker command, no account
 (https://mysovereign.ai/#install). The source is on GitHub
 (https://github.com/mlmrx/SovereignAI), single binaries are on its Releases page, and
 the managed edition is by request (hello@mysovereign.ai).
+Current release: v0.7.0, December 28, 2026. Everything described on this page
+is in it; the previous release was v0.6.0 (August 29, 2026).
 License: FSL-1.1-MIT — fair source, not open source. Self-hosting, forking,
 and internal use are unrestricted; only a competing commercial offering is
 barred; each release converts to plain MIT two years after it ships.
@@ -25,6 +27,11 @@ barred; each release converts to plain MIT two years after it ships.
   (typed, extracted, or distilled), which conversation it came from, which
   model wrote it, and when it changed. Records predating this tracking are
   labeled "unknown" and are never backfilled with a guess.
+- **Memory keeps time.** Notes are dated. A newer fact replaces an older one
+  instead of sitting beside it; the replaced note is kept by default, marked,
+  restorable, and never sent to a model. Limit: whether a contradiction is
+  caught depends on the model writing the memory, and a small one can miss
+  it; a note the owner typed is never replaced by a machine.
 - **Zero runtime dependencies.** The core uses only a modern Node runtime's
   standard library (built-in SQLite, HTTP, fetch, test runner). "The code you
   audit is the code that runs" is literal, not marketing.
@@ -36,13 +43,55 @@ barred; each release converts to plain MIT two years after it ships.
   (SQLite secure_delete), rather than hiding a row.
 - **Cognition control.** Machine-written memories name their authoring model,
   and a "cognition stays home" switch restricts memory-writing model calls to
-  local endpoints even when chat uses a remote provider.
+  local endpoints even when chat uses a remote provider. A reply that drew
+  on the owner's files or on tool results is withheld from the memory writer,
+  so a document cannot write memory; the cost is that a fact appearing only
+  in such a reply is not learned.
 - **What leaves is shown before it leaves.** Before any message goes to a
   remote provider, the exact outgoing context — system prompt, memories,
   document excerpts, prior messages, the new message — is shown with sizes and
   the destination host; every remote answer carries a receipt of how much
   left. Local endpoints never ask, and no classifier decides what is
-  sensitive: the user sees the bytes.
+  sensitive: the user sees the bytes. The command line, the API and MCP send
+  without asking.
+- **Masking and note selection for remote sends.** With masking on (off by
+  default), terms the owner lists and four strict patterns (email, card,
+  IBAN, phone) leave as placeholders such as [[TERM_1]] and are restored in
+  the answer. A remote model is sent only the notes that share a word with
+  the message, unless the owner chooses all or none. Limits: substitution,
+  not anonymisation; anything not listed leaves as written; note selection is
+  word matching, not understanding; a remote embeddings endpoint receives the
+  query unmasked.
+- **A record of what left.** A hash-chained activity ledger records each
+  remote send, strike, import, export and settings change: ids, hosts and
+  sizes, never content. `sovereign audit show | verify | checkpoint`; the
+  strike dialog lists the hosts a note was already sent to. Limits: it shows
+  integrity, not completeness, and proves nothing without a signed checkpoint
+  kept somewhere else; local calls, embedding calls, eval runs with
+  --allow-remote and what an MCP client reads are not recorded.
+- **Encryption at rest, off by default.** `sovereign vault on` seals
+  conversations, memory and documents inside the database with AES-256-GCM
+  under a passphrase only the owner holds (key wrapped with scrypt). Command
+  line only. Limits: no recovery if the passphrase is lost; it protects a
+  copy of the data folder, not a running machine; counts, dates, sizes, model
+  names, the activity ledger and the config file (API keys, mask terms) stay
+  readable.
+- **Read-only tools for a local model.** Per persona and off by default, a
+  local Ollama model that reports tool support can call four tools: search
+  documents, search conversations, date arithmetic, a calculator. Never on a
+  remote provider; each lookup is shown, results are not stored. Limits:
+  small models call tools erratically; no web search, no code execution, no
+  tool that writes.
+- **Conversation search.** `sovereign search "<words>"` and the search field
+  in the app find any conversation, imported history included, on the
+  machine with no model call. Limit: keyword search (words and their
+  endings), not meaning, over the newest 50,000 messages.
+- **Which model is good enough, measured.** `sovereign eval <suite.json>`
+  runs the owner's own questions against one or more models with their
+  persona, notes and documents; answers are checked in code, with no judge
+  model, and pass rates carry a Wilson 95% interval. It writes nothing and
+  refuses a remote provider unless --allow-remote is given. Limit: the checks
+  match text, they do not understand it.
 - **No credential custody, ever.** Data arrives through exports the user
   fetches themselves. There are no cloud connectors holding bank or email
   logins, and there is no hosted control plane an instance reports to.
@@ -71,8 +120,8 @@ chose). Removing the container and volume removes every trace of the trial.
   (llama.cpp, vLLM, LM Studio); Anthropic Claude and OpenAI-compatible clouds
   with the user's own key; a rented GPU running vLLM via `byoc gpu serve`
   (preview: tested against provider APIs, not yet on a live bill).
-- Starter shelf (curated December 2026; in the code on main, while the
-  v0.6.0 binaries and image from August carry the August shelf): Qwen4-35B-A3B,
+- Starter shelf (curated December 2026; ships in v0.7.0, while the v0.6.0
+  binaries and image from August carry the August shelf): Qwen4-35B-A3B,
   gpt-oss-20b, Gemma 4 26B-A4B, gpt-oss-120b (sparse, via FreeToken);
   Qwen4-35B-A3B, Nemotron 3.5 Lightning 30B-A3B and LFM2.5-24B-A2B (sparse,
   pulled directly by Ollama); Qwen3.8-27B and Muse Glimmer 1.5 30B (dense
@@ -88,11 +137,21 @@ chose). Removing the container and volume removes every trace of the trial.
 - Reach: MCP (Claude Desktop, Claude Code, Codex CLI, Cursor, Devin Desktop —
   the editor formerly named Windsurf — and Gemini CLI), VS Code (also Cursor
   and VSCodium), JetBrains IDEs, a Chrome/Edge/Brave extension, LAN/tailnet
-  mode behind a bearer token. The ChatGPT Custom GPT channel ended when
-  OpenAI retired Custom GPTs on December 11, 2026.
+  mode behind a bearer token. The MCP server offers six tools: ask_sovereign,
+  search_knowledge, search_conversations, add_knowledge, add_memory,
+  list_memories; a note a tool adds is marked as added by a tool. The ChatGPT
+  Custom GPT channel ended when OpenAI retired Custom GPTs on December 11,
+  2026.
+- Commands: `sovereign start`, `doctor`, `import-chat`, `import-email`,
+  `distill`, `export [--encrypt]`, `import`, `verify`, `portfolio`, `mcp`,
+  `byoc`; new in v0.7.0: `vault on | status | seal | passphrase | off`,
+  `search`, `eval` (and `eval init`), `audit show | verify | checkpoint`.
 - Run it: one Docker command, single binaries for Windows/macOS/Linux, Docker
   Compose, SSH deploy to any Docker host you own, or from source on Node 22
-  with zero dependencies.
+  with zero dependencies. From v0.7.0 the binaries, the editor and browser
+  packages and the container image carry build attestations
+  (`gh attestation verify <file> --repo mlmrx/SovereignAI`), which show where
+  a file was built, not that the code in it is good.
 
 ## The three-question test
 
@@ -105,12 +164,16 @@ product claiming to be private AI, including itself:
 
 The test has a permanent, citable page: https://mysovereign.ai/three-questions
 — each question expanded, the common dodges, and our own scorecard including
-the unflattering answers (borrowed weights, no at-rest database encryption).
+the unflattering answers (borrowed weights, a database that is not encrypted
+at rest unless the owner turns that on).
 
 ## What is NOT sovereign yet (stated deliberately)
 
-- The database is not encrypted at rest; the honest answer today is
-  operating-system full-disk encryption.
+- The database is not encrypted at rest by default. Since v0.7.0 the owner
+  can turn that on (`sovereign vault on`); it protects a copy, not a running
+  machine, has no recovery, and leaves counts, dates, sizes and the config
+  file readable, so operating-system full-disk encryption is still worth
+  having.
 - The model layer is "borrowed" — even open weights are a third party's
   artifact trained on data nobody can audit.
 - Rented GPU compute is tenancy, and the trade-offs are printed before
@@ -164,8 +227,17 @@ Corrections, December 28, 2026:
 - [What changed since August, and what we had wrong](https://mysovereign.ai/blog/what-changed-since-august):
   the model shelf undersized a 25 GB model, an answer about Ollama was too
   simple, Custom GPTs were retired and Windsurf renamed, the December 2026
-  shelf with download sizes, and what is still not done (no release since
-  v0.6.0).
+  shelf with download sizes, and what was not done when it was written. Its
+  update note records that v0.7.0, released the same day, carries the
+  December shelf and adds encryption at rest.
+
+Research, December 28, 2026:
+
+- [What the research says a personal AI needs, and what we built](https://mysovereign.ai/blog/what-the-research-says-and-what-we-built):
+  twenty recent arXiv papers on agent memory, prompt injection, private
+  inference, small-model tool use and evaluation, read against v0.7.0: what
+  was built, what was deferred, what was refused, and the measurements made
+  on a laptop.
 
 Guides (setup on real hardware and engines; every command checked against
 the vendor's documentation on the date of writing, and re-checked on
@@ -178,8 +250,8 @@ December 28, 2026):
 - [FreeToken in SovereignAI](https://mysovereign.ai/blog/freetoken-in-sovereignai):
   Linux x86_64 + NVIDIA driver r580/CUDA 13; `ft serve --model <hf-id>` on
   127.0.0.1:1919; enable in Settings → Providers; sizing per RAM; Docker wiring
-  via FREETOKEN_BASE_URL; an optional API key (FREETOKEN_API_KEY); reasoning
-  shown live, never stored. Updated December 28, 2026.
+  via FREETOKEN_BASE_URL; an optional API key (FREETOKEN_API_KEY, from
+  v0.7.0); reasoning shown live, never stored. Updated December 28, 2026.
 - [Liquid AI's device-native LFM models in SovereignAI](https://mysovereign.ai/blog/liquid-ai-lfm-models-in-sovereignai):
   `ollama run lfm3:1.7b` or `hf.co/LiquidAI/LFM2.5-2.6B-GGUF:Q4_K_M`; the cognition role
   (memory.extractionModel) so a small local model writes memory; LFM Open

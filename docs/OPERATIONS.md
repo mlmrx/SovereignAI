@@ -11,7 +11,9 @@ terminal's current directory:
   same stable home as the platform installer
 - Docker: `/state`
 
-The home contains `sovereign.config.json` and `data/sovereign.db`. Set
+The home contains `sovereign.config.json` and `data/sovereign.db`, and, once
+a ledger checkpoint has been made, `ledger-signing.key` and
+`ledger-signing.pub`. Set
 `SOVEREIGN_HOME` explicitly to select another instance. Running the source
 directly without that variable remains project-local and uses the current
 directory.
@@ -45,18 +47,238 @@ outgoing context before every send to a remote provider) or `"off"`;
 Revoke chips under Settings → Data & privacy edit. Local endpoints never ask,
 because nothing leaves. Headless channels — the CLI, `/api/ask`, MCP, the
 editor and browser integrations, ChatGPT Actions — do not show the
-declaration; every remote answer still carries the `outgoing` receipt.
+declaration. They send under the same rules as the web UI: masked when
+masking is on, and with only the memory notes `privacy.remoteMemory` allows
+(both below). The `/api/chat` stream carries the `outgoing` receipt in its
+`meta` event for every remote answer; the JSON answer of `/api/ask` and the
+text answer of MCP `ask_sovereign` do not include it.
 
-JSON exports restore personas, conversations, messages, memories, documents,
-chunks, Model Studio recipes, and Fine-Tuning Studio projects, reviewed
+JSON exports restore personas, conversations, messages, memories, life
+records, documents, chunks, Model Studio recipes, and Fine-Tuning Studio projects, reviewed
 examples, immutable JSONL snapshots, run records, metrics, evaluation
-decisions, and deployment lineage. Provider/trainer URLs, model defaults,
+decisions, and deployment lineage. The activity ledger travels too and is
+filed beside the importing workspace's own ledger, not merged into it.
+Provider/trainer URLs, model defaults,
 bearer tokens, and API keys are omitted entirely and must be reconfigured separately. This is
 deliberate: moving a data backup must not silently copy credentials or send a
 restored workspace to an old endpoint. Export files contain private workspace
 content and are created with owner-only permissions on POSIX systems when
 written by the `sovereign export` CLI. Browser downloads follow the browser and
 operating system's download permissions.
+
+## Which memory notes a remote provider is sent
+
+`privacy.remoteMemory` in `sovereign.config.json`, or "Memory notes a remote
+provider is sent" under Settings → Data & privacy (ADR-31):
+
+| Value | A remote provider is sent |
+| --- | --- |
+| `"relevant"` (default) | only the current notes that share a word with the message, common words and plural endings aside |
+| `"all"` | every current note that fits the memory budget |
+| `"none"` | no notes |
+
+What it does: narrows what leaves. The declaration and the receipt say how
+many notes stayed. It applies to every channel that sends to a remote
+provider, the headless ones included.
+
+What it does not do:
+
+- It does not touch a model on this machine, which is never filtered this
+  way.
+- `relevant` is word matching, not understanding, and the list of common
+  words is English. A preference such as "keep replies short" shares no word
+  with most questions and stays behind; set `all` if a remote model should
+  have it.
+- Text already in the conversation history is sent as history whatever the
+  setting.
+- It also governs memory writing. When automatic memory writing or
+  distillation runs on a remote provider, the "Already known" list in that
+  call follows the same setting: with `relevant`, only the notes that share
+  a word with the exchange being read; with `none`, no note at all, and the
+  writer is not asked whether a new fact replaces an old one (that question
+  would quote the old one), so both stay; with `all`, up to 30 current
+  notes (40 when distilling) within a character budget. Turn on
+  `memory.extractLocalOnly` to keep memory writing off remote providers
+  altogether. Each such call is recorded in the ledger as `remote.extract`,
+  with the ids of the notes it carried.
+
+## Masking
+
+`privacy.mask` in `sovereign.config.json`, or "Mask private terms" under
+Settings → Data & privacy (ADR-29). Off by default.
+
+```json
+{ "privacy": { "mask": {
+    "enabled": true,
+    "terms": ["Ines Duarte", "Rua das Flores 12"],
+    "patterns": ["email", "iban"]
+} } }
+```
+
+- `terms`: up to 500 entries of 2 to 200 characters each. A term is matched
+  as a whole word, in any case.
+- `patterns`: any of `email`, `card` (13 to 19 digits that pass the Luhn
+  checksum), `iban` (passes mod-97) and `phone` (international format
+  starting with `+` only). An unknown name is refused, so a typo cannot
+  silently mask nothing.
+
+What it does: before a send to a remote provider, every match is replaced by
+a placeholder such as `[[TERM_1]]`, the same value getting the same
+placeholder across the request. The declaration and the byte counts show the
+masked form, because that is what is sent. Placeholders in the answer are
+turned back into your words on this machine. What is stored and shown is the
+real text. The memory-writing calls to a remote provider are masked the same
+way.
+
+What it does not do:
+
+- It is substitution of what you listed, not anonymisation. Anything not
+  listed leaves as written, and the surrounding text can still identify a
+  person.
+- An inflected form, a nickname or a misspelling of a term is a different
+  string and leaves as written unless it is listed too.
+- The `card` and `iban` patterns over-match: about one random 13 to 19 digit
+  number in ten passes Luhn, and about one IBAN-shaped string in 97 passes
+  mod-97. A phone number written without `+` is not matched.
+- A local endpoint is never masked: nothing leaves, so nothing is altered.
+- Retrieval runs before masking. If the embeddings endpoint is itself
+  remote, it receives the unmasked query, and the declaration does not show
+  that.
+- The term list is stored in readable text in `sovereign.config.json`, and
+  [encryption at rest](#encryption-at-rest) does not cover that file.
+
+## Tools in chat
+
+Each persona has a "Use tools" switch in the persona editor
+(`personas.use_tools`, ADR-33). It is off by default, on the seeded personas
+too. With it on, the model may call four tools during a turn:
+`search_documents` (offered only when the persona also has "Use knowledge"
+on), `search_conversations`, `date_calc` and `calculate`. They read this
+workspace or compute. None writes, and none sends anything off this
+machine: document search uses embeddings only when the embeddings endpoint
+is local, and keywords otherwise.
+
+Tools are offered only when all three hold:
+
+1. the persona has "Use tools" on;
+2. the persona answers through Ollama at an endpoint on this machine (the
+   rule that badges a provider "Local");
+3. Ollama reports the `tools` capability for the model.
+
+Otherwise the request is sent as it would be without tools. When the switch
+is on and the second or third condition fails, the answer carries one
+notice saying why. Nothing has to be set besides the switch and a model
+that qualifies.
+
+What it does not do:
+
+- Nothing leaves the machine through a tool. A tool result is workspace text
+  that the declaration never showed and the masker never saw, so tools are
+  not offered to a remote provider at all.
+- What a tool returned is not stored, shown in the browser or exported. What
+  was looked up is: each call appears as a chip in the transcript and is kept
+  with the reply (`messages.tool_calls`).
+- The memory writer does not read a reply written after tool calls; it
+  reads your own message only.
+- A turn is bounded to four rounds of at most six calls, each result cut to
+  4,000 characters. That bounds the turn; it does not make it fit a small
+  context window.
+- The capability Ollama reports says the model's template accepts tools, not
+  that the model uses them well. Small models call tools erratically.
+
+## The activity ledger
+
+The ledger (ADR-30) is a hash-chained record of acts in the database: sends
+to a remote provider and remote memory-writing calls (host, model, bytes,
+the ids of the notes and documents carried), memory adds, edits and strikes,
+document adds and deletes, conversation deletes, chat imports, exports,
+imports, setting changes (key names, never values) and checkpoints. It holds
+no message text, memory text, document name, path, search term or key. It is
+on by default. Setting `"ledger": { "enabled": false }` in
+`sovereign.config.json` stops new entries; what was already recorded stays
+and still verifies.
+
+```bash
+sovereign audit                       # the newest 50 entries, oldest of them first
+sovereign audit show --limit 200 --kind remote.send
+sovereign audit show --json           # one JSON entry per line
+sovereign audit verify                # recompute the whole chain, and every imported ledger
+sovereign audit checkpoint            # writes sovereign-ledger-checkpoint-<seq>.json
+sovereign audit verify --checkpoint sovereign-ledger-checkpoint-<seq>.json
+```
+
+`audit verify` exits 1 when a chain or a checkpoint fails. The Mind view
+shows the newest entries; `GET /api/ledger` returns entries and
+`GET /api/ledger/verify` the verification result.
+`GET /api/memories/:id/trail` lists the hosts a note
+was sent to, and the strike dialog shows them before the note is removed.
+
+A checkpoint is the newest entry's number and hash, signed with an Ed25519
+key that is created on first use as `ledger-signing.key` in the SovereignAI
+home. **Copy each checkpoint file to somewhere that is not this machine.**
+That copy is the only thing a later `audit verify --checkpoint` can be
+checked against that this machine cannot rewrite.
+
+What it does not do:
+
+- Without an outside checkpoint it proves only that the record agrees with
+  itself. Anyone who can write the database file can rebuild the whole chain
+  and it will verify. It shows integrity, not completeness.
+- The signing key sits unencrypted beside the database, so the protection is
+  the copy kept elsewhere, not the signature.
+- Calls to a model on this machine are not recorded, on purpose.
+- Not recorded either: embedding calls, trainer submissions, catalogue
+  lookups, `sovereign eval --allow-remote` runs, superseding and restoring a
+  memory, what an MCP client reads, and edits made to the config file by
+  hand.
+- A send is recorded when it is dispatched, so one whose connection then
+  fails is still listed.
+- The trail knows the notes placed in a prompt, not text carried inside chat
+  history, so an empty trail means "no recorded send".
+- The ledger is not covered by [encryption at rest](#encryption-at-rest).
+
+## Searching conversations
+
+```bash
+sovereign search "mortgage fixed rate"           # 20 conversations at most
+sovereign search "mortgage fixed rate" --limit 5 # 1 to 50
+sovereign search "mortgage fixed rate" --json
+```
+
+The same search is the field above the conversation list,
+`GET /api/conversations/search?q=...&limit=...`, and the MCP tool
+`search_conversations` (ADR-35). It runs on this machine with no model, no
+embedding and no network, over every conversation, imported history
+included.
+
+What it does not do:
+
+- It matches words and their prefix forms ("renew" finds "renewal"), not
+  meaning: no synonyms, no misspellings, no phrase search.
+- Words shorter than three letters and a short English filler list are
+  ignored.
+- Only the newest 50,000 messages are indexed. When a workspace has more,
+  the result says how many were searched, so a miss in older history is not
+  read as "it was never said".
+- The command builds its index on every run; on a very large history each
+  search waits for that. The running server keeps its own.
+
+## Context window
+
+`limits.contextTokens` in `sovereign.config.json`, or "Context window
+(tokens)" in the Ollama card under Settings → Providers (ADR-36). `0`, the
+default, leaves the choice to Ollama; otherwise set 2048 to 1048576, which
+is sent to Ollama as `num_ctx`. While it is `0` and the default provider is
+Ollama, `sovereign doctor` prints an `[info]` line saying that Ollama
+chooses; `ollama ps` shows the window in use. A larger window uses more RAM
+or VRAM; one too small makes Ollama drop older turns and then the start of
+the prompt, which is where memory notes are.
+
+When Ollama reports reading under 60% of an estimate of what was sent (for
+requests above about 2,000 estimated tokens), the answer carries a notice
+that the context may have been cut. The estimate is characters divided by
+four, not a tokenizer. A smaller cut, any other provider, and an engine too
+old to report its counts give no notice.
 
 ## Verifying release downloads
 
@@ -70,11 +292,14 @@ shasum -a 256 --check --ignore-missing SHA256SUMS.txt  # macOS
 # Windows PowerShell: compare Get-FileHash <file> against the entry in SHA256SUMS.txt
 ```
 
-When the maintainer has configured a signing key, the release also carries
-`SHA256SUMS.txt.minisig`; verify with the published public key:
+The release workflow also signs the checksums with minisign when a signing
+key is configured. None has been so far: no release up to v0.7.0 carries
+`SHA256SUMS.txt.minisig`, and no public key is published. If a later release
+carries that file, its public key will be printed in the README, and the
+check is:
 
 ```bash
-minisign -V -P <public key from README> -m SHA256SUMS.txt
+minisign -V -P <public key> -m SHA256SUMS.txt
 ```
 
 Checksums prove the file you got is the file CI produced; the signature
@@ -84,9 +309,9 @@ additionally proves who produced it. The strongest path needs neither:
 start`. That path involves trusting only Node.js and this repository's
 history.
 
-Releases cut after build provenance was added to the release workflow (none
-before the first tag after v0.6.0) also carry a signed attestation for every
-file the workflow attaches and for the container image. v0.6.0 and earlier have none:
+v0.7.0 is the first release that carries build provenance: a signed
+attestation for every file the release workflow attaches and for the
+container image. v0.6.0 and earlier have none:
 for those the commands below fail because there is nothing to check against,
 and the checksums above are all there is. With the
 [GitHub CLI](https://cli.github.com) installed:
@@ -124,12 +349,13 @@ is unrecoverable by design.
 There are four distinct things to own and back up:
 
 1. **Workspace state** — `data/sovereign.db` contains personas, conversations,
-   messages, memory, documents, retrieved chunks, embeddings, and model
-   recipes, and fine-tuning control-plane history. Prefer `sovereign export` for a consistent, inspectable transfer
+   messages, memory, life records, documents, retrieved chunks, embeddings,
+   model recipes, fine-tuning control-plane history, and the activity
+   ledger. Prefer `sovereign export` for a consistent, inspectable transfer
    while the app is running. It is readable text unless you turn on
    [encryption at rest](#encryption-at-rest).
-2. **Runtime configuration** — `sovereign.config.json` contains endpoint URLs
-   and may contain credentials. It is outside the portable data export by
+2. **Runtime configuration** — `sovereign.config.json` contains endpoint URLs,
+   the list of terms to mask, and may contain credentials. It is outside the portable data export by
    design. Back it up only through your normal secret-management process.
 3. **Ollama artifacts** — named models built by Model Studio live at the
    configured Ollama endpoint, not inside the SovereignAI database or JSON
@@ -499,6 +725,8 @@ workspace context many times over, without the per-send approval the web UI
 shows. `--allow-remote` is that approval, given once; the command then prints
 how many requests go to which host before the first one. The same applies
 when retrieval would embed the questions on an embeddings endpoint elsewhere.
+Such a run is masked like chat when [masking](#masking) is on, and it is not
+recorded in [the activity ledger](#the-activity-ledger).
 
 Limits to keep in mind:
 

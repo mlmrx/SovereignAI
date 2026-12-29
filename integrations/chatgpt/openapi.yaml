@@ -27,7 +27,11 @@ paths:
                   description: The question or request
                 persona:
                   type: string
-                  description: Optional persona name (e.g. Assistant, Engineer, Archivist)
+                  description: >
+                    Optional persona name (e.g. Assistant, Engineer, Archivist).
+                    A name that matches no persona is refused with 404 and
+                    nothing is sent; the request is never answered by a
+                    different persona.
       responses:
         '200':
           description: The AI's answer

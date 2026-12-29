@@ -41,6 +41,13 @@
         "Frontier-class sparse mixture-of-experts models (20B–120B total parameters) on one consumer NVIDIA GPU through the FreeToken engine",
         "A starter shelf of open-weight models curated by job, with licenses shown and each entry sized against your RAM from its real download",
         "A model's reasoning streamed live in chat, never stored",
+        "Memory that keeps time: a newer fact replaces an older one, and the replaced note is kept and restorable",
+        "Encryption at rest under a passphrase only you hold, off by default, with no recovery",
+        "Listed terms and four strict patterns masked before a remote send",
+        "A hash-chained activity ledger of what left the machine: hosts and sizes, never content",
+        "Four read-only tools for a local model, off by default",
+        "Keyword search across every conversation, on your machine",
+        "Models scored on your own questions, checked in code with no judge model",
         "Zero runtime dependencies"
       ],
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD", "description": "Self-hosting the core is free." },
@@ -544,7 +551,7 @@ footer { border-top: 1px solid var(--band-line); padding: 40px 0 60px; backgroun
         aria-label="Replay the arrival animation with sound">⬡ om</button>
     </div>
     <p class="hero-note">⬡ Zero-dependency core · fair-source licensed, MIT after two years · your data never trains anyone's model.</p>
-    <a class="hero-new" href="#latest"><span class="pill">December 2026</span><span>The shelf, re-curated: Qwen4, Gemma 4, Muse Glimmer 1.5. Every size now comes from the model's real download.</span><span class="more">What's supported today →</span></a>
+    <a class="hero-new" href="#latest"><span class="pill">v0.7.0 · December 2026</span><span>Encryption at rest, a record of what left, read-only tools for a local model, and the shelf re-curated and sized from each model's real download.</span><span class="more">What's supported today →</span></a>
   </div>
 </section>
 
@@ -651,8 +658,8 @@ footer { border-top: 1px solid var(--band-line); padding: 40px 0 60px; backgroun
     <div class="band-head">
       <p class="eyebrow">Supported today · shelf dated December 2026</p>
       <h2 class="serif">The latest, on <em>your</em> metal.</h2>
-      <p>What thinks, what it can read, and where it reaches you — as of December 2026. Every chip below is in the
-        code today; the ones marked <i>preview</i> or <i>experimental</i> say so on the chip, and nothing on this
+      <p>What thinks, what it can read, and where it reaches you — as of December 2026. Every chip below ships in
+        v0.7.0, released December 28, 2026; the ones marked <i>preview</i> or <i>experimental</i> say so on the chip, and nothing on this
         shelf is a promise.</p>
     </div>
     <div class="today">
@@ -692,9 +699,11 @@ footer { border-top: 1px solid var(--band-line); padding: 40px 0 60px; backgroun
           <li class="chip"><b>Claude</b><small>your API key</small></li>
           <li class="chip"><b>OpenAI &amp; compatible clouds</b><small>your API key</small></li>
           <li class="chip pre"><b>Rented GPU running vLLM</b><small>byoc gpu serve · preview</small></li>
+          <li class="chip new"><b>Read-only tools</b><small>four · local Ollama models · off by default</small></li>
         </ul>
         <p>Chosen per persona, switched in minutes. Local by default; a remote model is disclosed on screen at the
-          moment it's used.</p>
+          moment it's used. Tools search your documents and conversations and do date and number arithmetic;
+          they never run on a remote provider, and small models call them erratically.</p>
       </div>
       <div class="today-group">
         <span class="name">Imports · what it can read</span>
@@ -716,7 +725,7 @@ footer { border-top: 1px solid var(--band-line); padding: 40px 0 60px; backgroun
           <li class="chip"><b>VS Code</b><small>Cursor · VSCodium too</small></li>
           <li class="chip"><b>JetBrains</b><small>IntelliJ · PyCharm · WebStorm · GoLand…</small></li>
           <li class="chip"><b>Browser extension</b><small>Chrome · Edge · Brave</small></li>
-          <li class="chip"><b>Command line</b><small>import · export · verify · doctor</small></li>
+          <li class="chip"><b>Command line</b><small>import · export · verify · doctor · search · eval · audit · vault</small></li>
           <li class="chip"><b>Portfolio</b><small>one Markdown file, pasteable into any AI tool</small></li>
           <li class="chip"><b>Your LAN or tailnet</b><small>--lan</small></li>
         </ul>
@@ -738,8 +747,12 @@ footer { border-top: 1px solid var(--band-line); padding: 40px 0 60px; backgroun
         <ul class="chips">
           <li class="chip"><b>Provenance on every memory</b></li>
           <li class="chip"><b>Weight-digest receipts</b><small>on every Ollama answer</small></li>
-          <li class="chip new"><b>Reasoning shown live</b><small>never stored</small></li>
-          <li class="chip new"><b>What leaves, shown first</b><small>before every remote call</small></li>
+          <li class="chip"><b>Reasoning shown live</b><small>never stored</small></li>
+          <li class="chip"><b>What leaves, shown first</b><small>before every remote call</small></li>
+          <li class="chip new"><b>Masking</b><small>terms you list · four patterns · off by default</small></li>
+          <li class="chip new"><b>Activity ledger</b><small>hosts and sizes, never content</small></li>
+          <li class="chip new"><b>Memory that keeps time</b><small>replaced notes kept · restorable</small></li>
+          <li class="chip new"><b>Encryption at rest</b><small>sovereign vault on · off by default · no recovery</small></li>
           <li class="chip"><b>Cognition stays home</b><small>one switch</small></li>
           <li class="chip"><b>Verified export</b><small>SHA-256 · AES-256-GCM</small></li>
           <li class="chip"><b>Deletion that zeroes bytes</b></li>
@@ -752,9 +765,11 @@ footer { border-top: 1px solid var(--band-line); padding: 40px 0 60px; backgroun
       sized from its real download instead of a rule of thumb. The August shelf told a 32 GB machine it could load Nemotron 3.5
       Lightning; its download is 25 GB, and it cannot. A FreeToken engine started with an API key is now
       supported. OpenAI retired Custom GPTs on December 11, so that channel is off this shelf. The whole list, with
-      sources, is in <a href="/blog/what-changed-since-august">what changed since August</a>. The December shelf is
-      in the code on <code>main</code>; the v0.6.0 binaries and image, built in August, still carry
-      the August one.
+      sources, is in <a href="/blog/what-changed-since-august">what changed since August</a>. All of it ships in
+      v0.7.0, released December 28, 2026, together with encryption at rest, the activity ledger, masking, memory
+      that keeps time, read-only tools for a local model, conversation search and <code>sovereign eval</code>;
+      <a href="/showcase">the showcase</a> runs each one and states its limit. The v0.6.0 binaries and image,
+      built in August, carry the August shelf and none of these.
       <i>Preview</i> means built and tested against the provider's API, not yet run on a live bill; <i>experimental</i>
       means it works and we're not yet proud of it. The shelf carries its date because shelves go stale.
       <a href="#install">Run it now →</a></p>

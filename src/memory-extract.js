@@ -1,6 +1,7 @@
 import { getProvider, isLocalProviderEndpoint, providerEndpointHost } from './providers/index.js';
 import { appendLedger } from './ledger.js';
 import { headWithin, maskerForSend } from './privacy/mask.js';
+import { contentWords, sharesWord } from './words.js';
 
 /**
  * Memory that keeps time (ADR-28): the write path is extract, then reconcile.
@@ -181,7 +182,15 @@ export async function autoExtractMemories({
     'worth remembering about the user: stable preferences, identity, projects, decisions, or corrections. ' +
     'Ignore small talk, one-off questions, and anything already known.\n' +
     FACT_RULES;
-  const known = knownBlock(store, { items: 30, maxChars: 3000, head: mask.head });
+  const policy = notePolicy(config, { local: target.local });
+  const known = knownBlock(store, {
+    items: 30,
+    maxChars: 3000,
+    head: mask.head,
+    policy,
+    // What the notes are matched against is what the writer will read anyway.
+    about: `${userMessage} ${replyDrewOnFiles ? '' : assistantReply}`,
+  });
   const prompt =
     `Already known:\n${known.text}\n\nExchange:\nUser: ${mask.head(userMessage, 2000)}\n` +
     `${ASSISTANT_LABEL}: ${replyDrewOnFiles ? REPLY_WITHHELD : mask.head(assistantReply, 1500)}\n\nNew durable facts:`;
@@ -194,6 +203,7 @@ export async function autoExtractMemories({
     system,
     prompt,
     knownIds: known.ids,
+    quoteNotes: policy !== 'none',
     maxFacts: 3,
     origin: 'extracted',
     sourceConversationId: conversationId,
@@ -273,7 +283,8 @@ export async function distillConversationMemories({
     'projects, decisions, or corrections. Ignore small talk, one-off questions, assistant knowledge, and anything ' +
     'already known.\n' +
     FACT_RULES;
-  const known = knownBlock(store, { items: 40, maxChars: 4000, head: mask.head });
+  const policy = notePolicy(config, { local });
+  const known = knownBlock(store, { items: 40, maxChars: 4000, head: mask.head, policy, about: transcript });
   const prompt = `Already known:\n${known.text}\n\nImported conversation${conversation.title ? ` "${mask.head(conversation.title, 200)}"` : ''}:\n${transcript}\n\nNew durable facts:`;
 
   const effectiveModel = model || (providerId === config.defaults.provider ? config.defaults.model : undefined);
@@ -285,6 +296,7 @@ export async function distillConversationMemories({
     system,
     prompt,
     knownIds: known.ids,
+    quoteNotes: policy !== 'none',
     maxFacts: 5,
     origin: 'distilled',
     sourceConversationId: conversation.id,
@@ -300,7 +312,7 @@ export async function distillConversationMemories({
  * and every write lands in one transaction: a provider failure half-way
  * leaves memory exactly as it was. Returns the facts that were added.
  */
-async function extractAndReconcile({ store, config, writer, mask, system, prompt, knownIds = [], maxFacts, origin, sourceConversationId, live, saidAt, signal }) {
+async function extractAndReconcile({ store, config, writer, mask, system, prompt, knownIds = [], quoteNotes = true, maxFacts, origin, sourceConversationId, live, saidAt, signal }) {
   const structured = writer.provider.id === 'ollama';
   // What every model call on this path shares: the configured context window,
   // the masker (ADR-29; a no-op for a local writer), and where to write the
@@ -332,7 +344,11 @@ async function extractAndReconcile({ store, config, writer, mask, system, prompt
 
   for (const candidate of candidates) candidate.neighbours = neighboursOf(candidate, active);
   const contested = candidates.filter((candidate) => candidate.neighbours.length > 0);
-  const decisions = contested.length ? await reconcile(writer, contested, { structured, call }) : new Map();
+  // Asking the writer whether a new fact replaces an old one means quoting the
+  // old one to it. With remote notes set to "none" that is not allowed, so the
+  // question is not asked: the new fact is added and the old one stays, each
+  // with its date, as when a model misses a contradiction.
+  const decisions = contested.length && quoteNotes ? await reconcile(writer, contested, { structured, call }) : new Map();
 
   const keepSuperseded = config.memory?.keepSuperseded ?? true;
   const added = [];
@@ -437,15 +453,31 @@ async function complete(writer, { system, prompt, format, signal, contextTokens,
 }
 
 /**
+ * Which notes a memory-writing request may quote (ADR-31). A writer on this
+ * machine is shown every current note. A remote one follows the same setting
+ * as remote chat, `privacy.remoteMemory`: only the notes that share a word
+ * with the text being read (the default), all of them, or none.
+ */
+function notePolicy(config, { local }) {
+  return local ? 'all' : config.privacy?.remoteMemory ?? 'relevant';
+}
+
+/**
  * The "already known" block of a memory-writing prompt, and the ids of the
  * memories whose text is in it. Current memories only: a superseded note is
  * never shown to a model again. The block is cut at `maxChars`, so a memory
  * counts when any of its text made it in. Those ids go on the ledger line
  * for a remote extraction: a memory shown to a remote model as context has
- * been sent to that host, whichever feature sent it.
+ * been sent to that host, whichever feature sent it. `policy` and `about`
+ * narrow the block for a remote writer (see notePolicy).
  */
-function knownBlock(store, { items, maxChars, head }) {
-  const memories = store.listActiveMemories({ limit: items });
+function knownBlock(store, { items, maxChars, head, policy = 'all', about = '' }) {
+  if (policy === 'none') return { text: '(none)', ids: [] };
+  let memories = store.listActiveMemories({ limit: items });
+  if (policy === 'relevant') {
+    const words = contentWords(about, 400);
+    memories = memories.filter((memory) => sharesWord(memory.content, words));
+  }
   const ids = [];
   let offset = 0;
   for (const memory of memories) {

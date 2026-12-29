@@ -450,6 +450,9 @@ test('memory-writing on a remote provider records remote.extract naming the memo
     defaults: { provider: 'openai', model: 'mock-model' },
     providers: { openai: { enabled: true, baseUrl: `https://${REMOTE_HOST}`, apiKey: REMOTE_KEY } },
     memory: { autoExtract: true, extractLocalOnly: false },
+    // Every note, so that there is one to name: by default a remote writer is
+    // shown only the notes that share a word with the exchange (ADR-31).
+    privacy: { remoteMemory: 'all' },
   };
   await autoExtractMemories({ store, config, userMessage: 'I keep bees in the garden.', assistantReply: 'Noted.', conversationId: 'conversation-1' });
 

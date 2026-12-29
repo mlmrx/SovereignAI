@@ -13,6 +13,7 @@
 <meta property="og:url" content="https://mysovereign.ai/answers/is-running-ai-locally-actually-private" />
 <meta property="og:site_name" content="SovereignAI" />
 <meta property="article:published_time" content="2026-09-01" />
+<meta property="article:modified_time" content="2026-12-28" />
 <meta property="og:image" content="https://mysovereign.ai/og.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
@@ -36,7 +37,7 @@
     "answerCount": 1,
     "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Local inference is necessary for privacy but not sufficient: the model runs on your machine, but the application around it decides whether your prompts, memory, or documents ever leave — so \"runs locally\" and \"is private\" are two separate claims you have to check separately. A local model means the tokens are generated on your hardware. That rules out the biggest leak, but it says nothing about the rest of the app: telemetry, update checks, cloud \"sync\", crash reporters, or a settings screen that quietly falls back to a hosted model. A product can run a model locally and still phone home constantly. The test that actually separates the two is disclosure at the moment it happens. Ask: when this app sends something off my machine, does it tell me then — on screen, at the point of use — or only in a policy PDF? A product that shows you the exact bytes before a remote call is proving the claim; one that asks you to trust a toggle labelled \"improve the product\" is not. This is the third of the three questions worth asking any private-AI product. It is also why local is not the finish line. The honest version of the claim is: local by default, remote only when you choose, and shown to you the instant anything crosses your boundary. SovereignAI does this with a customs declaration — before any message goes to a remote provider, the precise outgoing context is shown for approval, and every remote answer carries a receipt of what left. Local endpoints never ask, because nothing leaves. The parts that are not private, we name in the Sovereignty Ledger: the database is not encrypted at rest today (the honest mitigation is full-disk encryption), and even open-weight models are a third party’s artifact. \"Private\" here means custody and disclosure, not a magic word.",
+      "text": "Local inference is necessary for privacy but not sufficient: the model runs on your machine, but the application around it decides whether your prompts, memory, or documents ever leave — so \"runs locally\" and \"is private\" are two separate claims you have to check separately. A local model means the tokens are generated on your hardware. That rules out the biggest leak, but it says nothing about the rest of the app: telemetry, update checks, cloud \"sync\", crash reporters, or a settings screen that quietly falls back to a hosted model. A product can run a model locally and still phone home constantly. The test that actually separates the two is disclosure at the moment it happens. Ask: when this app sends something off my machine, does it tell me then — on screen, at the point of use — or only in a policy PDF? A product that shows you the exact bytes before a remote call is proving the claim; one that asks you to trust a toggle labelled \"improve the product\" is not. This is the third of the three questions worth asking any private-AI product. It is also why local is not the finish line. The honest version of the claim is: local by default, remote only when you choose, and shown to you the instant anything crosses your boundary. SovereignAI does this with a customs declaration — before any message goes to a remote provider, the precise outgoing context is shown for approval, and every remote answer carries a receipt of what left. Local endpoints never ask, because nothing leaves. The parts that are not private, we name in the Sovereignty Ledger: the database is not encrypted at rest unless you turn that on (`sovereign vault on`, off by default; it protects a copy of the data folder, not a running machine, and a lost passphrase has no recovery, so full-disk encryption is still worth having), and even open-weight models are a third party’s artifact. \"Private\" here means custody and disclosure, not a magic word.",
       "url": "https://mysovereign.ai/answers/is-running-ai-locally-actually-private",
       "author": { "@type": "Organization", "name": "Unify Dynamics", "url": "https://mysovereign.ai" }
     },
@@ -44,7 +45,7 @@
   },
   "keywords": "is local AI private, local vs private AI, does local AI send data, private AI, on-device AI privacy",
   "datePublished": "2026-09-01",
-  "dateModified": "2026-09-01",
+  "dateModified": "2026-12-28",
   "mainEntityOfPage": "https://mysovereign.ai/answers/is-running-ai-locally-actually-private",
   "publisher": { "@type": "Organization", "name": "Unify Dynamics", "url": "https://mysovereign.ai" }
 }
@@ -91,14 +92,15 @@
   <article class="wrap">
     <p class="eyebrow"><a href="/answers" style="color:inherit;text-decoration:none">Answers</a> · a straight answer, sourced</p>
     <h1 class="serif">Is running AI locally actually private?</h1>
-    <p class="a-meta">Written 2026-09-01 · reviewed before publishing · we link or source every claim</p>
+    <p class="a-meta">Written 2026-09-01 · corrected 2026-12-28 · reviewed before publishing · we link or source every claim</p>
+    <p class="a-fix"><strong>Corrected 2026-12-28.</strong> This answer said the database is not encrypted at rest. That was true until v0.7.0 (December 28, 2026), which added encryption at rest as something the owner turns on. The last paragraph now says what it covers and what it does not.</p>
 
     <p class="a-lead">Local inference is necessary for privacy but not sufficient: the model runs on your machine, but the application around it decides whether your prompts, memory, or documents ever leave — so &quot;runs locally&quot; and &quot;is private&quot; are two separate claims you have to check separately.</p>
     <div class="a-body">
       <p>A local model means the tokens are generated on your hardware. That rules out the biggest leak, but it says nothing about the rest of the app: telemetry, update checks, cloud &quot;sync&quot;, crash reporters, or a settings screen that quietly falls back to a hosted model. A product can run a model locally and still phone home constantly.</p>
       <p>The test that actually separates the two is disclosure <strong>at the moment it happens</strong>. Ask: when this app sends something off my machine, does it tell me then — on screen, at the point of use — or only in a policy PDF? A product that shows you the exact bytes before a remote call is proving the claim; one that asks you to trust a toggle labelled &quot;improve the product&quot; is not. This is the third of the <a href="/three-questions">three questions</a> worth asking any private-AI product.</p>
       <p>It is also why <strong>local is not the finish line</strong>. The honest version of the claim is: local by default, remote only when you choose, and shown to you the instant anything crosses your boundary. SovereignAI does this with a <a href="/blog/the-customs-declaration">customs declaration</a> — before any message goes to a remote provider, the precise outgoing context is shown for approval, and every remote answer carries a receipt of what left. Local endpoints never ask, because nothing leaves.</p>
-      <p>The parts that are <strong>not</strong> private, we name in the <a href="/sovereignty">Sovereignty Ledger</a>: the database is not encrypted at rest today (the honest mitigation is full-disk encryption), and even open-weight models are a third party’s artifact. &quot;Private&quot; here means custody and disclosure, not a magic word.</p>
+      <p>The parts that are <strong>not</strong> private, we name in the <a href="/sovereignty">Sovereignty Ledger</a>: the database is not encrypted at rest unless you turn that on (`sovereign vault on`, off by default; it protects a copy of the data folder, not a running machine, and a lost passphrase has no recovery, so full-disk encryption is still worth having), and even open-weight models are a third party’s artifact. &quot;Private&quot; here means custody and disclosure, not a magic word.</p>
     </div>
 
     <div class="a-related">

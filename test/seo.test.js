@@ -310,7 +310,9 @@ test('the playground ships real interfaces, guarded for the public origin', () =
     assert.ok(sitemap.includes(`<loc>${SITE}${route}</loc>`), `sitemap is missing ${route}`);
   }
   // The internal note about how the founder works stays out of public demo data.
-  assert.doesNotMatch(pub('xbrain.js'), /flag only strategic business calls/, 'no internal operating notes in demo memories');
+  for (const js of ['xbrain.js', 'xbrain-ledger.js', 'xbrain-atlas.js']) {
+    assert.doesNotMatch(pub(js), /flag only strategic business calls/, `no internal operating notes in demo memories (${js})`);
+  }
   // Old umbrella URLs redirect permanently to the surface names.
   const redirects = new Map((config.redirects || []).map((r) => [r.source, r]));
   for (const [oldPath, target] of [

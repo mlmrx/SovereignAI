@@ -23,7 +23,7 @@ const HEADERS = (() => {
   };
 })();
 const $ = (sel) => document.querySelector(sel);
-const state = { demo: false, entries: [], filter: '' };
+const state = { demo: false, entries: [], filter: '', replaced: 0 };
 
 function esc(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -70,9 +70,12 @@ function render() {
   const spine = $('#spine');
   const needle = state.filter.toLowerCase();
   const visible = state.entries.filter((entry) => !needle || entry.content.toLowerCase().includes(needle));
-  $('#count').textContent = needle
+  $('#count').textContent = (needle
     ? `${visible.length} of ${state.entries.length} lines`
-    : `${state.entries.length} ${state.entries.length === 1 ? 'line' : 'lines'} held`;
+    : `${state.entries.length} ${state.entries.length === 1 ? 'line' : 'lines'} held`)
+    + (state.replaced
+      ? ` · ${state.replaced} replaced ${state.replaced === 1 ? 'note' : 'notes'} not listed (kept in the Memory view, never sent to a model)`
+      : '');
 
   if (!state.entries.length) {
     spine.innerHTML = `<div class="empty-ledger"><span class="hex">⬡</span> The ledger is empty.
@@ -185,7 +188,7 @@ function confirmStrike(node, entry) {
 
 /* ---------- boot ---------- */
 const DEMO_ENTRIES = [
-  'The founder prefers autonomous execution; flag only strategic business calls.',
+  'Answers should be short, with the reasoning underneath.',
   'Zero runtime dependencies is a product principle — sovereignty means an auditable supply chain.',
   'Memory writes must always be consented — nothing is learned about the user silently.',
   'The terracotta hexagon is the brand mark; it appears wherever the product does.',
@@ -195,7 +198,14 @@ async function boot() {
     const memories = await api('GET', '/api/memories');
     const badgePayload = await api('GET', '/api/status').catch(() => null);
     $('#mode-badge').textContent = badgePayload ? `live · ${badgePayload.name}` : 'live';
+    // A note that a newer fact replaced (valid_to is set) is not a current
+    // line: it is never sent to a model, and the main app's Memory view is
+    // where it is listed, marked, and can be restored or struck. This page
+    // lists current notes and says how many replaced ones it leaves out.
+    const isSuperseded = (memory) => memory.valid_to !== null && memory.valid_to !== undefined;
+    state.replaced = memories.filter(isSuperseded).length;
     state.entries = memories
+      .filter((memory) => !isSuperseded(memory))
       .map((memory) => ({ ...memory }))
       .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
   } catch {

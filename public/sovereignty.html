@@ -30,7 +30,7 @@
   "headline": "The Sovereignty Ledger",
   "description": "A layer-by-layer self-audit of what SovereignAI controls, what is borrowed, and what the exit is at each layer.",
   "datePublished": "2026-08-05",
-  "dateModified": "2026-08-05",
+  "dateModified": "2026-12-28",
   "inLanguage": "en",
   "mainEntityOfPage": "https://mysovereign.ai/sovereignty",
   "author": { "@type": "Organization", "name": "Unify Dynamics", "url": "https://mysovereign.ai" },
@@ -80,15 +80,15 @@
           <tr>
             <td><strong>Your data</strong></td>
             <td class="s-ok">Sovereign</td>
-            <td>Everything: SQLite in a directory you choose, no hosted control plane, no telemetry, secrets never exported.</td>
-            <td>No at-rest database encryption — use operating-system disk encryption. Plain HTTP on localhost.</td>
+            <td>Everything: SQLite in a directory you choose, no hosted control plane, no telemetry, secrets never exported. Encryption at rest under a passphrase only you hold, when you turn it on (<code>sovereign vault on</code>).</td>
+            <td>Encryption at rest is off by default, is set at the command line only, and has no recovery if the passphrase is lost. It protects a copy of the data folder, not a running machine. Counts, dates, sizes, model names, the activity ledger and the config file (API keys, mask terms) stay readable in a copy, so operating-system disk encryption is still worth having. Plain HTTP on localhost.</td>
             <td>Checksummed, optionally encrypted export in a documented open format any tool can read.</td>
           </tr>
           <tr>
             <td><strong>Provenance</strong></td>
             <td class="s-ok">Sovereign</td>
-            <td>Every memory records how it entered, from which conversation, which model wrote it, and when it changed.</td>
-            <td>Records predating this tracking honestly say "unknown" — we refuse to backfill a guess.</td>
+            <td>Every memory records how it entered, from which conversation, which model wrote it, and when it changed. A newer fact replaces an older one instead of sitting beside it; the replaced note is kept by default, marked, restorable, and never sent to a model.</td>
+            <td>Records predating this tracking honestly say "unknown" — we refuse to backfill a guess. Whether a contradiction is caught depends on the model that writes the memory: a small one can miss it, and then both notes stay current. A note you typed is never replaced by a machine: the new fact is stored beside it.</td>
             <td>Provenance round-trips through export; the portfolio carries receipts into any other tool.</td>
           </tr>
           <tr>
@@ -108,8 +108,8 @@
           <tr>
             <td><strong>Distribution</strong></td>
             <td class="s-warn">Conditional</td>
-            <td>Checksums on every release; signatures when configured; reproducible path is clone-and-run.</td>
-            <td>Binaries are unsigned by an OS vendor, and the release host is a single distribution point.</td>
+            <td>Checksums on every release; signatures when configured; from v0.7.0, build attestations on the binaries, the editor and browser packages and the container image (<code>gh attestation verify</code>); reproducible path is clone-and-run.</td>
+            <td>Binaries are unsigned by an OS vendor, and the release host is a single distribution point. An attestation shows which workflow and commit built a file, not that the code in it is good.</td>
             <td>Source checkout — the zero-trust install that needs none of our artifacts.</td>
           </tr>
           <tr>
@@ -122,15 +122,22 @@
           <tr>
             <td><strong>The model</strong></td>
             <td class="s-stop">Borrowed</td>
-            <td>Where inference runs, which model, per persona — local Ollama, FreeToken for frontier-class sparse MoE models on the GPU you own, any OpenAI-compatible server, or your own API key. A model's chain-of-thought is shown live and never stored. Before any remote call, exactly what would leave — prompt, memories, excerpts, history — is shown, and every remote answer carries a receipt of how much left and to which host.</td>
-            <td>The weights are someone else's artifact — trained on unknown data with unknown priors, unauditable in practice. Ollama is a de-facto dependency with its own registry; FreeToken is a young 0.x engine whose supported path is NVIDIA on Linux (AMD is experimental), and its request auth is off unless you start it with an API key (keep it on loopback).</td>
+            <td>Where inference runs, which model, per persona — local Ollama, FreeToken for frontier-class sparse MoE models on the GPU you own, any OpenAI-compatible server, or your own API key. A model's chain-of-thought is shown live and never stored. Before any remote call, exactly what would leave — prompt, memories, excerpts, history — is shown, and every remote answer carries a receipt of how much left and to which host. A local Ollama model that reports tool support can be given four read-only tools (search documents, search conversations, date arithmetic, a calculator), per persona, off by default, never on a remote provider.</td>
+            <td>The weights are someone else's artifact — trained on unknown data with unknown priors, unauditable in practice. Ollama is a de-facto dependency with its own registry; FreeToken is a young 0.x engine whose supported path is NVIDIA on Linux (AMD is experimental), and its request auth is off unless you start it with an API key (keep it on loopback). Small models call tools erratically, and a tool result can still mislead the model.</td>
             <td>Models are swappable per persona in minutes; recipes and fine-tuning lineage are portable data.</td>
+          </tr>
+          <tr>
+            <td><strong>What leaves the machine</strong></td>
+            <td class="s-warn">Conditional</td>
+            <td>Before a remote send from the web app, the exact outgoing context is shown. With masking on (off by default), terms you list and four strict patterns (email, card, IBAN, phone) leave as placeholders and are restored in the answer. A remote model is sent only the notes that share a word with your message, unless you choose all or none (<code>privacy.remoteMemory</code>). Each remote send is written to a hash-chained activity ledger: host, model, size and the ids of the notes and documents carried, never content. The strike dialog shows where a note was already sent.</td>
+            <td>Masking is substitution, not anonymisation: anything not listed leaves as written. Note selection is word matching, not understanding. The command line, <code>/api/ask</code>, MCP and the editor and browser integrations send without asking. The ledger shows integrity, not completeness: it proves the record was not edited only against a signed checkpoint you keep somewhere else, and embedding calls, <code>sovereign eval --allow-remote</code> runs and what an MCP client reads are not recorded. A remote embeddings endpoint receives the query unmasked. Nothing can recall what a provider already received.</td>
+            <td>A local model: nothing leaves, nothing is asked, and no send is recorded. <code>sovereign audit show</code> prints the record; <code>sovereign audit checkpoint</code> writes the signed checkpoint to keep elsewhere.</td>
           </tr>
           <tr>
             <td><strong>Cognition</strong><br><span style="color:var(--dim);font-size:0.86em">who writes your memory</span></td>
             <td class="s-warn">Conditional</td>
-            <td>Machine-written memories name their authoring model. A "cognition stays home" switch restricts memory-writing to local endpoints even when chat uses a remote provider. What a remote model would read is shown before it leaves, and that declaration names the model that would write memory afterwards.</td>
-            <td>With the switch off and a remote provider, a third party's model is the lens deciding what is durable about you — disclosed at the point of use.</td>
+            <td>Machine-written memories name their authoring model. A "cognition stays home" switch restricts memory-writing to local endpoints even when chat uses a remote provider. What a remote model would read is shown before it leaves, and that declaration names the model that would write memory afterwards. A reply that drew on your files or on tool results is withheld from the memory-writer: a file is not something you said.</td>
+            <td>With the switch off and a remote provider, a third party's model is the lens deciding what is durable about you — disclosed at the point of use. A fact that appears only in the answer of a document or tool turn is not learned.</td>
             <td>Turn the switch on, or delete any machine-written memory — the ledger shows exactly which those are.</td>
           </tr>
         </tbody>
@@ -142,12 +149,12 @@
     <ol>
       <li><strong>Your hardware</strong> — it runs where you decide: laptop, homelab, your own server, even a rented GPU with the trade-offs printed before provisioning.</li>
       <li><strong>Your runtime</strong> — zero-dependency, fair-source code; the single binary embeds the same files you can read in the source.</li>
-      <li><strong>Your data</strong> — one folder you can copy, where deleted means zeroed on disk, not soft-hidden.</li>
+      <li><strong>Your data</strong> — one folder you can copy, where deleted means zeroed on disk, not soft-hidden. Encrypted at rest under your own passphrase if you turn that on (<code>sovereign vault on</code>): off by default, no recovery.</li>
       <li><strong>Your AI's identity</strong> — its name, personas, and system prompts are records you edit and export, not settings a vendor hosts.</li>
       <li><strong>Your models</strong> — local open weights, swappable per persona, up to frontier-class sparse MoE models on the GPU you already own (FreeToken); built into named artifacts on an endpoint you control.</li>
       <li><strong>Your fine-tuning</strong> — datasets you curated, consent you recorded, adapters trained on a trainer you operate, lineage kept end to end.</li>
-      <li><strong>Your memory</strong> — every durable fact carries its origin, source conversation, authoring model, and edit time. Receipts, not vibes.</li>
-      <li><strong>Your cognition policy</strong> — you decide which models may write memory, and whether automatic learning runs at all.</li>
+      <li><strong>Your memory</strong> — every durable fact carries its origin, source conversation, authoring model, and edit time. A fact that a newer one replaced is kept, marked, and restorable. Receipts, not vibes.</li>
+      <li><strong>Your cognition policy</strong> — you decide which models may write memory, which notes a remote model is sent (those sharing a word with the question, all, or none), and whether automatic learning runs at all.</li>
       <li><strong>Your knowledge</strong> — documents parsed on your machine by dependency-free parsers, into an index you can preview before any model sees it.</li>
       <li><strong>Your history</strong> — conversations born here or imported from other assistants, plus records mined from your own inbox, each carrying the evidence it was built from.</li>
       <li><strong>Your access</strong> — localhost by default; your own network behind your token; editors, browser, and other AI clients all reading the store you own.</li>

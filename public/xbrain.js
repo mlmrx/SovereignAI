@@ -482,7 +482,11 @@ async function bootLive() {
   state.personas = await api('GET', '/api/personas').catch(() => []);
   renderPersonas();
 
-  const memories = await api('GET', '/api/memories').catch(() => []);
+  // The list holds replaced notes too (valid_to is set once a newer fact
+  // supersedes one). They are never sent to a model, so they are not cells of
+  // this field; the main app's Memory view lists them, marked.
+  const memories = (await api('GET', '/api/memories').catch(() => []))
+    .filter((memory) => memory.valid_to === null || memory.valid_to === undefined);
   const documents = await api('GET', '/api/documents').catch(() => []);
   for (const memory of memories.slice(0, FIELD_LIMIT / 2)) {
     addCell('memory', memory.content, memory.content, { id: memory.id });
