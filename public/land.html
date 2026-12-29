@@ -64,6 +64,17 @@
       "name": "SovereignAI",
       "url": "https://mysovereign.ai/",
       "inLanguage": "en"
+    },
+    {
+      "@type": "VideoObject",
+      "name": "Take it back",
+      "description": "A 68-second film for SovereignAI: identical chat windows feed a system that asks for everything, three questions interrupt it, and seven scenes from the product answer them. Original score, synthetic voice.",
+      "thumbnailUrl": "https://mysovereign.ai/media/take-it-back-poster.jpg",
+      "contentUrl": "https://mysovereign.ai/media/take-it-back.mp4",
+      "uploadDate": "2026-12-29",
+      "duration": "PT1M8S",
+      "inLanguage": "en",
+      "publisher": { "@type": "Organization", "name": "Unify Dynamics", "url": "https://mysovereign.ai/" }
     }
   ]
 }
@@ -295,11 +306,38 @@ body.story-anim .moment.seen { opacity: 1; transform: none; }
 /* ---------- hero intro orchestration ----------
    Headline is plain HTML: fully visible with no JS. The intro classes only
    exist while the shard-convergence act plays, then hand back the stage. */
-body.intro-live .hero-inner { opacity: 0; transform: translateY(10px); }
-body.intro-done .hero-inner { opacity: 1; transform: none; transition: opacity 700ms ease, transform 700ms ease; }
+body.intro-live .hero-inner, body.intro-live .hero-film { opacity: 0; transform: translateY(10px); }
+body.intro-done .hero-inner, body.intro-done .hero-film { opacity: 1; transform: none; transition: opacity 700ms ease, transform 700ms ease; }
 @media (prefers-reduced-motion: reduce) {
-  body.intro-live .hero-inner, body.intro-done .hero-inner { opacity: 1; transform: none; transition: none; }
+  body.intro-live .hero-inner, body.intro-done .hero-inner,
+  body.intro-live .hero-film, body.intro-done .hero-film { opacity: 1; transform: none; transition: none; }
 }
+
+/* ---------- hero: the film ----------
+   One poster, one link. The MP4 is not requested until someone presses play,
+   and with no JavaScript the poster is a plain link to the file. */
+.hero-film { position: relative; z-index: 1; margin-top: clamp(30px, 6vh, 54px); scroll-margin-top: 76px; }
+.film-frame { margin: 0; }
+.film-stage {
+  position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden;
+  border-radius: 14px; border: 1px solid var(--line); background: #0d0c0a; color: #faf9f5;
+  box-shadow: 0 26px 60px -30px rgba(0, 0, 0, 0.6); text-decoration: none;
+}
+.film-stage img { display: block; width: 100%; height: 100%; object-fit: cover; }
+a.film-stage::after { content: ""; position: absolute; inset: 55% 0 0 0; background: linear-gradient(180deg, rgba(13, 12, 10, 0) 0%, rgba(13, 12, 10, 0.72) 100%); pointer-events: none; }
+a.film-stage:focus-visible, video.film-stage:focus-visible { outline: 2px solid var(--terra); outline-offset: 3px; }
+.film-cta { position: absolute; z-index: 1; left: clamp(12px, 2.4vw, 24px); bottom: clamp(12px, 2.4vw, 24px); display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.film-btn { display: inline-flex; align-items: center; gap: 10px; background: var(--terra); color: var(--on-terra); border-radius: 999px; padding: 11px 20px 11px 17px; font-weight: 700; font-size: 0.92rem; transition: transform 160ms ease; }
+.film-btn::before { content: ""; border-style: solid; border-width: 7px 0 7px 12px; border-color: transparent transparent transparent currentColor; }
+a.film-stage:hover .film-btn { transform: scale(1.04); }
+.film-meta { font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(250, 249, 245, 0.82); }
+.film-frame figcaption { margin-top: 12px; max-width: 78ch; font-size: 0.8rem; line-height: 1.6; color: var(--dim); }
+.film-frame figcaption b { color: var(--ink); }
+.film-frame figcaption a { color: inherit; }
+.film-words { margin-top: 6px; }
+.film-words summary { cursor: pointer; color: var(--ink-2); width: fit-content; }
+.film-words p { margin: 8px 0 0; color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { .film-btn { transition: none; } a.film-stage:hover .film-btn { transform: none; } }
 
 /* ---------- the three proofs ---------- */
 .proofs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
@@ -552,6 +590,26 @@ footer { border-top: 1px solid var(--band-line); padding: 40px 0 60px; backgroun
     </div>
     <p class="hero-note">⬡ Zero-dependency core · fair-source licensed, MIT after two years · your data never trains anyone's model.</p>
     <a class="hero-new" href="#latest"><span class="pill">v0.7.0 · December 2026</span><span>Encryption at rest, a record of what left, read-only tools for a local model, and the shelf re-curated and sized from each model's real download.</span><span class="more">What's supported today →</span></a>
+  </div>
+
+  <!-- the film: one poster, one link. The MP4 is requested only when someone
+       presses play, and it never starts by itself. Without JavaScript the
+       poster is a plain link to the file. The file ships with the website
+       only: it is not in the binaries or the image. -->
+  <div class="wrap hero-film" id="launch-film">
+    <figure class="film-frame">
+      <a class="film-stage" id="film-poster" href="/media/take-it-back.mp4" aria-label="Play the film Take it back: one minute eight seconds, with sound">
+        <img src="/media/take-it-back-poster.jpg" width="1280" height="720" alt="" />
+        <span class="film-cta" aria-hidden="true"><span class="film-btn">Play the film</span><span class="film-meta">1:08 · with sound</span></span>
+      </a>
+      <figcaption>
+        <b>Take it back.</b> A 68-second film with an original score. The grey “system” in its opening is invented and stands for no real product, and its voice is synthetic. Every product scene is one of <a href="#showcase">the walkthroughs below</a>. The film is not downloaded until you press play.
+        <details class="film-words">
+          <summary>Read it instead</summary>
+          <p>Rows of identical chat windows send everything up to a slab that says: “Tell us everything. We will remember it for you. Trust us.” Questions cut across it. Can you see what it sends out? Can you leave with all of it? Can you erase a fact, and see where it was already sent? Silence, then: take it back. SovereignAI, private AI that runs on your own machine. Bring your history. Every note says where it came from. Ask your own files. See what leaves, before it leaves. Erase it, and know where it went. One memory, every tool. Leave with everything, and prove it. No account. No telemetry. Your machine. Your data. Your AI should answer to you.</p>
+        </details>
+      </figcaption>
+    </figure>
   </div>
 </section>
 

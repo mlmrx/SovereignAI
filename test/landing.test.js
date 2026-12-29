@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { SHELF_CURATED_AT, shelfFit } from '../src/model-shelf.js';
+import { isPublicUiPath } from '../scripts/sea/manifest.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const html = fs.readFileSync(path.join(root, 'public', 'land.html'), 'utf8');
@@ -64,6 +65,56 @@ test('the arrival can be heard: a retro om, synthesized in-page, only ever behin
   assert.match(script, /createWaveShaper/, 'the retro comes from a bitcrusher, not a sample');
   // No autoplay, no stored preference: the om exists only behind the click.
   assert.doesNotMatch(script, /sovereign-om/, 'no sound preference is stored — every om is freshly asked for');
+});
+
+// The landing page carries one film. The rules it lives under: it is fetched
+// and heard only after a press, it works as a plain link with scripts off, it
+// says what in it is invented, and its megabytes ship with the website only.
+test('the film: one MP4 behind a press, captioned, and never inside the product', () => {
+  const hero = html.slice(html.indexOf('<section class="hero">'), html.indexOf('id="why"'));
+  assert.match(hero, /id="film-poster" href="\/media\/take-it-back\.mp4"/, 'with scripts off the poster is a plain link to the file');
+  assert.doesNotMatch(html, /<video|<audio|<source|\sautoplay\b|preload=/i, 'no player in the markup: nothing is fetched or started before a press');
+  const film = script.slice(script.indexOf('the film: nothing is fetched'));
+  assert.ok(film.length > 200 && film.length < 3000, 'the film script is the last, small block of land.js');
+  assert.match(film, /poster\.addEventListener\('click'/, 'the player is built only on a click');
+  assert.doesNotMatch(script, /autoplay|\.muted\s*=|\.volume\s*=/, 'the film is never started, muted or turned up for the reader');
+  assert.match(film, /track\.kind = 'captions'/, 'the player carries captions');
+  assert.doesNotMatch(film, /localStorage|sessionStorage|fetch\(|sendBeacon|XMLHttpRequest/, 'nothing records that it was watched');
+  assert.match(film, /still\.addEventListener\('error', drop\)/, 'an instance without the media folder shows no broken film');
+
+  // What the caption owes the viewer.
+  assert.match(hero, /invented and stands for no real product/, 'the system in the opening is declared fiction');
+  assert.match(hero, /its voice is synthetic/, 'the voice is declared synthetic');
+  assert.match(hero, /The film is not downloaded until you press play/);
+  assert.match(hero, /<summary>Read it instead<\/summary>/, 'the film has a written version');
+  for (const line of ['Tell us everything.', 'Can you see what it sends out?', 'Your AI should answer to you.']) {
+    assert.ok(hero.includes(line), `the written version carries: ${line}`);
+  }
+
+  // The files are there, deployed, small enough to stream, and the captions hold the spoken lines.
+  const media = (file) => path.join(root, 'public', 'media', file);
+  const allow = fs.readFileSync(path.join(root, 'public', '.vercelignore'), 'utf8');
+  for (const file of ['take-it-back.mp4', 'take-it-back-poster.jpg', 'take-it-back.vtt']) {
+    assert.ok(fs.existsSync(media(file)), `public/media/${file} exists`);
+    assert.ok(allow.includes(`!media/${file}`), `media/${file} is on the deploy allowlist`);
+  }
+  assert.ok(fs.statSync(media('take-it-back.mp4')).size < 12 * 1024 * 1024, 'the film stays under 12 MB');
+  assert.ok(fs.statSync(media('take-it-back-poster.jpg')).size < 150 * 1024, 'the poster stays under 150 KB');
+  const mp4 = fs.readFileSync(media('take-it-back.mp4'));
+  assert.ok(mp4.indexOf('moov') < mp4.indexOf('mdat'), 'the index sits before the frames, so playback starts without the whole file');
+  const vtt = fs.readFileSync(media('take-it-back.vtt'), 'utf8');
+  assert.match(vtt, /^WEBVTT\r?\n/);
+  for (const line of ['Tell us everything.', 'We will remember it, for you.', 'Trust us.']) {
+    assert.ok(vtt.includes(line), `the captions carry the spoken line: ${line}`);
+  }
+
+  // Search engines are told the same facts the page shows.
+  assert.match(html, /"@type": "VideoObject"[\s\S]{0,700}"contentUrl": "https:\/\/mysovereign\.ai\/media\/take-it-back\.mp4"/);
+  assert.match(html, /"duration": "PT1M8S"/);
+
+  // Megabytes of video belong on the website, not in a binary or an image.
+  assert.equal(isPublicUiPath('media/take-it-back.mp4'), false, 'the single binary does not embed the film');
+  assert.match(fs.readFileSync(path.join(root, '.dockerignore'), 'utf8'), /^public\/media$/m, 'the image does not carry the film');
 });
 
 test('the repossession story: exactly ten moments, each visual and each backed by a shipped receipt', () => {

@@ -376,6 +376,11 @@ test('every public page is reachable: routes are wired and internal links resolv
   for (const [file] of PAGES) {
     for (const [, href] of pub(file).matchAll(/href="(\/[^"#]*)"/g)) {
       if (href.endsWith('.css') || href.endsWith('.js') || href.endsWith('.xml') || href.endsWith('.txt')) continue;
+      if (href.startsWith('/media/')) {
+        // A media file is served as itself, so it has to exist and be on the deploy allowlist.
+        assert.ok(fs.existsSync(path.join(root, 'public', href)) && ignore.includes('!' + href.slice(1)), file + ' links ' + href + ', which is not a deployed file');
+        continue;
+      }
       assert.ok(known.has(href), `${file} links ${href}, which no route serves`);
     }
   }

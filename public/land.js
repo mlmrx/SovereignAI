@@ -489,3 +489,45 @@ const PROPS = [
   });
 })();
 
+
+/* ------- the film: nothing is fetched until someone presses play -------
+   The poster is a plain link to the MP4, so it works with scripts off. With
+   scripts on, the press swaps the poster for a player in place. It never
+   starts by itself, and nothing records that it was watched. */
+(() => {
+  const poster = $('#film-poster');
+  const block = $('#launch-film');
+  if (!poster || !block) return;
+  const still = poster.querySelector('img');
+  // The film ships with the website only. A self-hosted instance serves this
+  // page without the media folder, so a poster that fails takes the block away.
+  const drop = () => { block.hidden = true; };
+  if (still) {
+    if (still.complete && still.naturalWidth === 0) drop();
+    still.addEventListener('error', drop);
+  }
+  poster.addEventListener('click', (event) => {
+    // A modified click is the reader asking for a new tab; leave it alone.
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const video = document.createElement('video');
+    video.className = 'film-stage';
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    if (still) video.poster = still.currentSrc || still.src;
+    video.setAttribute('aria-label', 'Take it back, a 68-second film');
+    const track = document.createElement('track');
+    track.kind = 'captions';
+    track.srclang = 'en';
+    track.label = 'English';
+    track.src = '/media/take-it-back.vtt';
+    video.appendChild(track);
+    video.src = poster.getAttribute('href');
+    poster.replaceWith(video);
+    video.focus({ preventScroll: true });
+    const started = video.play();
+    // If the browser refuses, the controls are on screen and the press can be repeated there.
+    if (started && typeof started.catch === 'function') started.catch(() => {});
+  });
+})();

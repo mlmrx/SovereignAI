@@ -58,7 +58,9 @@ export function collectModuleGraph(repoRoot, entry = SEA_ENTRY) {
 // dropped by deploy tooling can never ship.
 // og.png (the link-preview card) and 404.html (the web host's not-found page)
 // exist only for the public site; an instance answers its own 404s.
-const PUBLIC_SCAFFOLDING_ROOTS = new Set(['api', 'vercel.json', 'og.png', '404.html']);
+// media/ holds the site's launch film: megabytes of video that belong on the
+// website, never inside a binary someone downloads to run offline.
+const PUBLIC_SCAFFOLDING_ROOTS = new Set(['api', 'vercel.json', 'og.png', '404.html', 'media']);
 export function isPublicUiPath(rel) {
   const segments = rel.split('/');
   if (segments.some((segment) => segment.startsWith('.'))) return false;

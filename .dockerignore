@@ -3,6 +3,7 @@ data
 node_modules
 integrations
 docs
+public/media
 test
 *.md
 .env

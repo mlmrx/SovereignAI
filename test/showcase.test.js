@@ -107,7 +107,12 @@ test('the showcase is honest about being an animation, and plays within the site
     assert.ok(html.includes('href="/showcase.css"'));
     assert.match(html, /class="sc-fallback"/, 'without JavaScript the player says where the words are');
   }
-  assert.doesNotMatch(page + land, /<video|<audio|\.mp4|\.webm/i, 'no media file is shipped or implied');
+  // The walkthroughs are drawn, never filmed. The landing page carries one
+  // launch film outside the showcase, tested in landing.test.js; nothing
+  // inside the showcase band or on the showcase page may be a media file.
+  const band = land.slice(land.indexOf('id="showcase"'), land.indexOf('id="test"'));
+  assert.ok(band.length > 1000, 'the landing showcase band is where it was');
+  assert.doesNotMatch(page + band + player, /<video|<audio|\.mp4|\.webm/i, 'no walkthrough is a media file');
   assert.match(player, /prefers-reduced-motion/, 'the player respects reduced motion');
   assert.doesNotMatch(player, /AudioContext|new Audio|\.play\(\)\.catch/, 'the showcase makes no sound');
   assert.doesNotMatch(player, /innerHTML\s*=\s*[^'"`]*\b(location|document\.cookie)/, 'nothing from the address bar is written into the page');
