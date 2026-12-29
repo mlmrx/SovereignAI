@@ -129,8 +129,7 @@ function readOnlyWorkspace(store, persona) {
   return {
     getPersona: (id) => (id === persona.id ? evalPersona : null),
     listPersonas: () => [evalPersona],
-    listRecentMemories: (limit) => store.listRecentMemories(limit),
-    listMemories: () => store.listMemories(),
+    listActiveMemories: (options) => store.listActiveMemories(options),
     getKnowledgeVersion: () => store.getKnowledgeVersion(),
     listAllChunks: () => store.listAllChunks(),
   };

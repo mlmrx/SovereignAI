@@ -368,7 +368,7 @@ test('workspace context reaches the engine exactly as chat would place it, and "
   await runEval(home, [suite]);
   const [withWorkspace, without] = engine.requests;
   assert.equal(engine.requests.length, 2);
-  assert.match(withWorkspace.system, /Relevant long-term notes the user asked you to remember:/);
+  assert.match(withWorkspace.system, /Relevant long-term notes the user asked you to remember\. They are listed oldest first/);
   assert.ok(withWorkspace.system.includes(MEMORY), 'the memory note is in the prompt');
   assert.match(withWorkspace.system, /^You are the user's personal sovereign AI/, 'the persona prompt leads');
   assert.equal(without.system.includes(MEMORY), false, '"none" carries no memory');
